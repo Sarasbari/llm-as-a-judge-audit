@@ -1,0 +1,68 @@
+# Configuration-driven model selection.
+# Final generator/judge pairings are confirmed after pilot capability checks.
+# Official docs verified: 2026-12-03
+
+models:
+  groq_gpt_oss_120b:
+    provider: groq
+    model_id: openai/gpt-oss-120b
+    model_family: gpt-oss
+    supports_json_mode: true
+    supports_strict_schema: true
+    max_output_tokens: 4096
+    rpm_limit: 30
+    tpm_limit: 8000
+    input_cost_per_1m_usd: 0.0
+    output_cost_per_1m_usd: 0.0
+    verified_at: "2026-12-03"
+    docs_url: https://console.groq.com/docs/structured-outputs
+
+  groq_qwen3_27b:
+    provider: groq
+    model_id: qwen/qwen3.8-27b
+    model_family: qwen
+    supports_json_mode: true
+    supports_strict_schema: true
+    max_output_tokens: 4096
+    rpm_limit: 30
+    tpm_limit: 6000
+    input_cost_per_1m_usd: 0.0
+    output_cost_per_1m_usd: 0.0
+    verified_at: "2026-12-03"
+    docs_url: https://console.groq.com/docs/structured-outputs
+
+  gemini_2_5_flash:
+    provider: gemini
+    model_id: gemini-2.5-flash
+    model_family: gemini
+    supports_json_mode: true
+    supports_strict_schema: true
+    max_output_tokens: 8192
+    rpm_limit: 15
+    tpm_limit: 250000
+    input_cost_per_1m_usd: 0.0
+    output_cost_per_1m_usd: 0.0
+    verified_at: "2026-12-03"
+    docs_url: https://ai.google.dev/gemini-api/docs/structured-output
+
+  mock_model_a:
+    provider: mock
+    model_id: mock-model-a
+    model_family: mock-a
+    supports_json_mode: true
+    supports_strict_schema: true
+    max_output_tokens: 2048
+    rpm_limit: 1000
+    tpm_limit: 1000000
+    input_cost_per_1m_usd: 0.0
+    output_cost_per_1m_usd: 0.0
+    verified_at: "2026-12-03"
+    docs_url: local://mock
+
+roles:
+  generator_a: mock_model_a
+  generator_b: mock_model_a
+  judge_a: mock_model_a
+  judge_b: mock_model_a
+  judge_c: mock_model_a
+

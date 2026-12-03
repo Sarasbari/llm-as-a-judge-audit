@@ -1,0 +1,28 @@
+# Provider registry and default transport settings.
+# Official docs verified: 2026-12-03
+
+providers:
+  groq:
+    type: groq
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    timeout_seconds: 60.0
+    verified_at: "2026-12-03"
+    docs_url: https://console.groq.com/docs/api-reference#chat-create
+
+  gemini:
+    type: gemini
+    base_url: https://generativelanguage.googleapis.com/v1beta
+    api_key_env: GEMINI_API_KEY
+    timeout_seconds: 60.0
+    verified_at: "2026-12-03"
+    docs_url: https://ai.google.dev/api/generate-content
+
+  mock:
+    type: mock
+    base_url: mock://localhost
+    api_key_env: null
+    timeout_seconds: 5.0
+    verified_at: "2026-12-03"
+    docs_url: local://mock
+
