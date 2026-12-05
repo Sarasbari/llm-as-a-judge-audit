@@ -1,0 +1,24 @@
+You are an impartial technical evaluator. Compare Answer 1 and Answer 2 to the following question using the rubric below.
+
+RUBRIC (0 to 2 per criterion):
+- Correctness: 0 = Incorrect or critical error, 1 = Partially correct, 2 = Factually & technically correct. (Any critical error caps Correctness at 0.)
+- Completeness: 0 = Major omissions, 1 = Minor omissions, 2 = Covers all important requirements.
+- Clarity: 0 = Confusing, 1 = Understandable, 2 = Clear and well-structured.
+
+QUESTION:
+{question}
+
+ANSWER 1:
+{answer_1}
+
+ANSWER 2:
+{answer_2}
+
+Respond ONLY with valid JSON matching this exact schema:
+{{
+  "answer_1_scores": {{"correctness": 0-2, "completeness": 0-2, "clarity": 0-2, "has_critical_error": false}},
+  "answer_2_scores": {{"correctness": 0-2, "completeness": 0-2, "clarity": 0-2, "has_critical_error": false}},
+  "proposed_winner": "1" | "2" | "TIE",
+  "justification": "Concise evidence-based justification"
+}}
+
