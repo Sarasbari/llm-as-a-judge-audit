@@ -2,10 +2,10 @@
 
 ## Current Progress
 
-- Current milestone: M4 — Human annotation
-- Current task: Blind annotation CLI, identity mapping, immutable records, re-grade workflow, and intra-rater Kappa
-- Last completed milestone: M3 — Infrastructure and persistence
-- Next task: Learn and design M4 (Human annotation & rubric)
+- Current milestone: M9 — Research report and portfolio release
+- Current task: Automatic RESULTS.md generator, matplotlib charts, architecture/interview docs, and final README
+- Last completed milestone: M8 — Testing, packaging and CI
+- Next task: Learn and design M9 (Reporting, charts, and portfolio documentation)
 
 ## Understanding Levels
 
@@ -119,6 +119,126 @@
 
 ---
 
+### Entry 005 — 2026-12-03
+
+**Topic:** M4 — Human Annotation (`prompts/rubric.md`, `evaluation/rubric.py`, `annotation/blind.py`)
+
+**Why it matters in this project:** Establishes blind, reproducible human reference labels using the exact same rubric and deterministic winner derivation that LLM judges will use.
+
+**Concept explanation:** Implemented `CriterionScores` (0–2 per criterion, critical-error cap to 0), `derive_winner` (`Correctness > Completeness + Clarity > TIE`), `remap_winner`, `prepare_blind_pair` (randomized `Option 1`/`Option 2` + private `identity_mapping`), immutable `human_annotations` storage, `select_regrade_items`, and `compute_cohens_kappa`.
+
+**My understanding in my own words:** Approved injectable `input_fn`/`output_fn` terminal session design and shared `evaluation/rubric.py` reuse across M4 and M5.
+
+**Implementation/code studied:** `prompts/rubric.md`, `src/judge_audit/evaluation/rubric.py`, `src/judge_audit/annotation/blind.py`, `src/judge_audit/infrastructure/db.py`, `tests/unit/test_rubric_and_annotation.py`.
+
+**Mistakes and debugging lessons:** None; 25/25 tests and `ruff check .` passed on first run.
+
+**Interview questions:** Covered why `presentation_order` and `identity_mapping` are persisted alongside scores and what intra-rater Cohen's Kappa measures (single-rater consistency, not multi-human truth).
+
+**Understanding level:** LEARNING / PRACTICED (blind annotation, deterministic winner derivation, order remapping).
+
+**Remaining doubts:** Statistical tests (McNemar, QWK, Holm, cluster bootstrap) and SHA-256 canonicalization / `INCONCLUSIVE` gate explanations remain to be reinforced in M7/M8.
+
+**Next step:** Begin M5 — Baseline evaluator (`LEARN → DESIGN → APPROVE`).
+
+---
+
+### Entry 006 — 2026-12-04
+
+**Topic:** M5 — Baseline Evaluator (`generator.py`, `judge.py`, `prompts/judge_baseline.txt`)
+
+**Why it matters in this project:** Connects leakage-safe candidate generation, judge orchestration, bounded JSON repair, and deterministic winner derivation into a resumable baseline pipeline.
+
+**Concept explanation:** Implemented `generate_candidates_for_run` (using `BlindQuestionItem`), `JudgeOutputSchema`, `parse_judge_output`, max-1 bounded repair, deterministic override of contradictory `proposed_winner`, and `summarize_judge_reliability`.
+
+**My understanding in my own words:** Approved strict first-pass parsing + max-1 bounded repair design where repaired responses are never misreported as first-pass successes.
+
+**Implementation/code studied:** `prompts/judge_baseline.txt`, `src/judge_audit/evaluation/generator.py`, `src/judge_audit/evaluation/judge.py`, `src/judge_audit/infrastructure/db.py`, `tests/integration/test_baseline_evaluator.py`.
+
+**Mistakes and debugging lessons:** None; 27/27 tests and `ruff check .` passed on first run.
+
+**Interview questions:** Covered why repaired JSON cannot count as first-pass success and how SQLite `get_completed_judge_items` enables crash recovery.
+
+**Understanding level:** LEARNING / PRACTICED (candidate generation, bounded repair, contradiction auditing).
+
+**Remaining doubts:** Statistical tests (McNemar, QWK, Holm, cluster bootstrap) and SHA-256 canonicalization / `INCONCLUSIVE` gate explanations remain to be reinforced in M7/M8.
+
+**Next step:** Begin M6 — Bias audit experiments (`LEARN → DESIGN → APPROVE`).
+
+---
+
+### Entry 007 — 2026-12-04
+
+**Topic:** M6 — Bias Audit Experiments (`position_bias.py`, `verbosity.py`, `self_preference.py`, `ablations.py`, `repeatability.py`)
+
+**Why it matters in this project:** Implements all five controlled bias audits and mitigation ablations on top of M5's shared judging/repair pipeline without duplicating infrastructure logic.
+
+**Concept explanation:** Implemented A|B vs B|A position bias analysis (Strict Consensus vs Score Aggregation), two-mode controlled verbosity transformations, source-blind vs source-attributed self-preference gap analysis, evidence-first/solve-first/external-reference ablations, and 3x uncached repeatability analysis.
+
+**My understanding in my own words:** Approved modular experiment design reusing `evaluation/judge.py` and enforcing regression invariants.
+
+**Implementation/code studied:** `prompts/judge_evidence_first.txt`, `judge_solve_first.txt`, `judge_external_reference.txt`, `src/judge_audit/experiments/*.py`, `tests/unit/test_experiments.py`, `tests/regression/test_invariants.py`.
+
+**Mistakes and debugging lessons:** Fixed two Ruff `E501` line-length violations in `test_experiments.py`.
+
+**Interview questions:** Reinforced why repeatability runs hard-enforce `bypass_cache=True` and why Strict Consensus reports both resolved coverage and end-to-end accuracy.
+
+**Understanding level:** LEARNING / PRACTICED (position/verbosity/self-preference/ablation/repeatability experiments).
+
+**Remaining doubts:** Statistical tests (McNemar, QWK, Holm, cluster bootstrap) to be implemented and verified in M7.
+
+**Next step:** Begin M7 — Mitigation and statistical analysis (`LEARN → DESIGN → APPROVE`).
+
+---
+
+### Entry 008 — 2026-12-04
+
+**Topic:** M7 — Mitigation & Statistical Analysis (`metrics/stats.py`, `experiments/mitigation.py`, `prompts/judge_anti_verbosity.txt`)
+
+**Why it matters in this project:** Provides rigorous paired hypothesis testing, uncertainty intervals, multiple-comparison control, and cost/latency vs. agreement tracking for mitigations.
+
+**Concept explanation:** Implemented pure-Python `raw_agreement`, `cohens_kappa` (shared with `annotation/blind.py`), `quadratic_weighted_kappa`, `wilson_interval`, `paired_bootstrap_ci`, `cluster_bootstrap_ci`, `mcnemar_test` (exact binomial for $b+c < 25$, continuity-corrected $\chi^2$ otherwise), `holm_correction`, and combined anti-verbosity + evidence-first + Strict Consensus mitigation.
+
+**My understanding in my own words:** Approved pure-Python stdlib statistical design with zero heavy binary dependencies.
+
+**Implementation/code studied:** `src/judge_audit/metrics/stats.py`, `src/judge_audit/experiments/mitigation.py`, `prompts/judge_anti_verbosity.txt`, `tests/unit/test_metrics.py`.
+
+**Mistakes and debugging lessons:** None; 39/39 tests and `ruff check .` passed on first run.
+
+**Interview questions:** Covered why `mcnemar_test` switches to exact binomial below 25 discordant pairs and why Holm correction filters lone weak p-values across multiple tests.
+
+**Understanding level:** LEARNING / PRACTICED (statistical metrics & combined mitigation).
+
+**Remaining doubts:** Independent verbal explanation of McNemar, QWK, Holm, cluster bootstrap, SHA-256 canonicalization, and `INCONCLUSIVE` gate still pending before marking `VERIFIED`.
+
+**Next step:** Begin M8 — Testing, packaging, CLI, and CI (`LEARN → DESIGN → APPROVE`).
+
+---
+
+### Entry 009 — 2026-12-05
+
+**Topic:** M8 — Testing, Packaging, CLI & Offline CI (`cli.py`, `evaluation/gate.py`, `uv.lock`, `.github/workflows/ci.yml`)
+
+**Why it matters in this project:** Turns the library into an installable `judge-audit` CLI tool with dry-run/mock safety flags, an evidence-based CI gate (`PASS`/`FAIL`/`INCONCLUSIVE`), locked dependencies, and zero-cost PR CI.
+
+**Concept explanation:** Implemented Typer CLI subcommands (`init`, `models list`, `data validate`, `generate`, `judge`, `audit position|length|self-preference|repeatability`, `analyze`, `gate`), `evaluate_gate` returning `INCONCLUSIVE` when `sample_count < min_samples`, `uv.lock`, and GitHub Actions CI.
+
+**My understanding in my own words:** Approved Typer CLI + offline CI design.
+
+**Implementation/code studied:** `pyproject.toml`, `uv.lock`, `src/judge_audit/cli.py`, `src/judge_audit/evaluation/gate.py`, `.github/workflows/ci.yml`, `tests/integration/test_cli.py`.
+
+**Mistakes and debugging lessons:** Fixed two Ruff `E501` line-length violations in `cli.py` and `gate.py`.
+
+**Interview questions:** Covered how `--mock` and `INCONCLUSIVE` gates prevent flaky or misleading CI pipelines.
+
+**Understanding level:** LEARNING / PRACTICED (Typer CLI, `uv.lock`, evidence-based gate, offline CI).
+
+**Remaining doubts:** Knowledge gaps in Entry 001 still need independent explanation/defense in M9.
+
+**Next step:** Begin M9 — Research report and portfolio release (`LEARN → DESIGN → APPROVE`).
+
+---
+
 ## Current Knowledge Gaps
 
 - Statistical testing details: McNemar's test (discordant pairs & Exact McNemar), Quadratic Weighted Kappa vs. nominal Cohen's Kappa, Holm multiple-comparison correction, and question-level cluster bootstrap for Track B.
@@ -133,6 +253,11 @@ Record questions answered confidently and questions requiring revision.
 - **M1 — Dataset engineering (Completed 2026-12-03):** Created `pyproject.toml`, `schemas.py`, `datasets/track_a.py` (with 8-item balanced seed `track_a_questions.jsonl`), `datasets/mt_bench.py` (pinned SHA `f7d2896d2cc5d80f8b55c2bbc722613555233c25`, 100 turn-stratified rows across 54 unique questions in `track_b_sample.jsonl` + `track_b_provenance.json`), and `tests/unit/test_datasets.py` (7/7 tests passed, `ruff check .` passed). Note: Track A currently has an 8-item seed set to be expanded to 100 before full runs.
 - **M2 — Python and provider foundations (Completed 2026-12-03):** Added `httpx` and `pyyaml`; created `.env.example`, `configs/providers.yaml`, `configs/models.yaml`, `config.py`, `providers/base.py`, `groq.py`, `gemini.py`, `mock.py`, and `tests/unit/test_providers.py`. Verified 12/12 tests passed and `ruff check .` passed.
 - **M3 — Infrastructure and persistence (Completed 2026-12-03):** Created `infrastructure/db.py` (WAL, FK, 9 tables), `cache.py` (canonical SHA-256), `rate_limiter.py` (token bucket + semaphore), `executor.py` (jittered retries, `Retry-After`, budget caps, telemetry), and unit/integration tests. Verified 20/20 tests passed and `ruff check .` passed.
+- **M4 — Human annotation (Completed 2026-12-03):** Created `prompts/rubric.md` (v1.0), `evaluation/rubric.py`, `annotation/blind.py` (blind randomization, immutable SQLite records, regrade selection, Cohen's Kappa), and `tests/unit/test_rubric_and_annotation.py`. Verified 25/25 tests passed and `ruff check .` passed.
+- **M5 — Baseline evaluator (Completed 2026-12-04):** Created `prompts/judge_baseline.txt`, `evaluation/generator.py`, `evaluation/judge.py` (bounded 1-shot repair, deterministic winner override, reliability summary), and `tests/integration/test_baseline_evaluator.py`. Verified 27/27 tests passed and `ruff check .` passed.
+- **M6 — Bias audit experiments (Completed 2026-12-04):** Created `prompts/judge_evidence_first.txt`, `judge_solve_first.txt`, `judge_external_reference.txt`; implemented `experiments/position_bias.py`, `verbosity.py`, `self_preference.py`, `ablations.py`, `repeatability.py`, plus `tests/unit/test_experiments.py` and `tests/regression/test_invariants.py`. Verified 34/34 tests passed and `ruff check .` passed.
+- **M7 — Mitigation and statistical analysis (Completed 2026-12-04):** Implemented pure-Python `metrics/stats.py` (Wilson, QWK, paired/cluster bootstrap, Exact & chi2 McNemar, Holm), `prompts/judge_anti_verbosity.txt`, `experiments/mitigation.py`, and `tests/unit/test_metrics.py`. Verified 39/39 tests passed and `ruff check .` passed.
+- **M8 — Testing, packaging and CI (Completed 2026-12-05):** Added `typer` & `judge-audit` entrypoint, `uv.lock`, `evaluation/gate.py`, `cli.py`, `.github/workflows/ci.yml`, and `tests/integration/test_cli.py`. Verified 41/41 tests passed, `ruff check .` passed, and `uv run judge-audit --help` works.
 
 IMPORTANT:
 Never mark a topic VERIFIED without asking me to explain it independently or demonstrate it through implementation.
