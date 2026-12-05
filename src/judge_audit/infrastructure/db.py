@@ -339,3 +339,206 @@ class AuditDatabase:
                 ),
             )
 
+    def save_human_annotation(
+        self,
+        *,
+        annotation_id: str,
+        item_id: str,
+        is_regrade: bool,
+        presentation_order: list[str],
+        identity_mapping: dict[str, str],
+        scores_payload: dict[str, Any],
+        derived_winner: str,
+        justification: str,
+    ) -> None:
+        """Append an immutable blind human annotation record."""
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO human_annotations (
+                    annotation_id, item_id, is_regrade, presentation_order_json,
+                    identity_mapping_json, scores_json, derived_winner,
+                    justification, created_at_utc
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    annotation_id,
+                    item_id,
+                    int(is_regrade),
+                    json.dumps(presentation_order),
+                    json.dumps(identity_mapping, sort_keys=True),
+                    json.dumps(scores_payload, sort_keys=True),
+                    derived_winner,
+                    justification,
+                    utc_now_iso(),
+                ),
+            )
+
+    def get_human_annotations(self, *, is_regrade: bool | None = None) -> list[dict[str, Any]]:
+        """Fetch stored human annotations in chronological order."""
+        query = "SELECT * FROM human_annotations"
+        params: tuple[Any, ...] = ()
+        if is_regrade is not None:
+            query += " WHERE is_regrade = ?"
+            params = (int(is_regrade),)
+        query += " ORDER BY id ASC"
+
+        with self.connect() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [
+            {
+                "annotation_id": row["annotation_id"],
+                "item_id": row["item_id"],
+                "is_regrade": bool(row["is_regrade"]),
+                "presentation_order": json.loads(row["presentation_order_json"]),
+                "identity_mapping": json.loads(row["identity_mapping_json"]),
+                "scores": json.loads(row["scores_json"]),
+                "derived_winner": row["derived_winner"],
+                "justification": row["justification"],
+                "created_at_utc": row["created_at_utc"],
+            }
+            for row in rows
+        ]
+
+    def get_candidate_pairs_for_run(self, run_id: str) -> list[dict[str, str]]:
+        """Return items that have both generator_a and generator_b responses for a run."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    a.item_id AS item_id,
+                    i.payload_json AS item_payload_json,
+                    a.response_text AS response_a,
+                    b.response_text AS response_b
+                FROM candidate_responses a
+                JOIN candidate_responses b
+                    ON a.run_id = b.run_id AND a.item_id = b.item_id
+                JOIN items i
+                    ON a.item_id = i.item_id
+                WHERE a.run_id = ?
+                  AND a.role = 'generator_a'
+                  AND b.role = 'generator_b'
+                ORDER BY a.item_id ASC
+                """,
+                (run_id,),
+            ).fetchall()
+        return [
+            {
+                "item_id": row["item_id"],
+                "question": json.loads(row["item_payload_json"])["question"],
+                "response_a": row["response_a"],
+                "response_b": row["response_b"],
+            }
+            for row in rows
+        ]
+
+    def save_judge_evaluation(
+        self,
+        *,
+        run_id: str,
+        item_id: str,
+        judge_role: str,
+        condition: str,
+        presentation_order: str,
+        raw_output: str,
+        raw_json_valid: bool,
+        pydantic_valid: bool,
+        repair_attempted: bool,
+        repair_succeeded: bool,
+        scores_payload: dict[str, Any] | None,
+        proposed_winner: str | None,
+        derived_winner: str | None,
+    ) -> None:
+        """Persist a single judge evaluation record (including invalid raw outputs)."""
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO judge_evaluations (
+                    run_id, item_id, judge_role, condition, presentation_order,
+                    raw_output, raw_json_valid, pydantic_valid,
+                    repair_attempted, repair_succeeded,
+                    scores_json, proposed_winner, derived_winner, created_at_utc
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(run_id, item_id, judge_role, condition, presentation_order)
+                DO NOTHING
+                """,
+                (
+                    run_id,
+                    item_id,
+                    judge_role,
+                    condition,
+                    presentation_order,
+                    raw_output,
+                    int(raw_json_valid),
+                    int(pydantic_valid),
+                    int(repair_attempted),
+                    int(repair_succeeded),
+                    json.dumps(scores_payload, sort_keys=True) if scores_payload else None,
+                    proposed_winner,
+                    derived_winner,
+                    utc_now_iso(),
+                ),
+            )
+
+    def get_completed_judge_items(
+        self,
+        *,
+        run_id: str,
+        judge_role: str,
+        condition: str,
+        presentation_order: str,
+    ) -> set[str]:
+        """Return item_ids already evaluated for a specific judge/condition/order."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT item_id FROM judge_evaluations
+                WHERE run_id = ?
+                  AND judge_role = ?
+                  AND condition = ?
+                  AND presentation_order = ?
+                """,
+                (run_id, judge_role, condition, presentation_order),
+            ).fetchall()
+        return {row["item_id"] for row in rows}
+
+    def get_judge_evaluations(
+        self,
+        *,
+        run_id: str,
+        judge_role: str | None = None,
+        condition: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Fetch stored judge evaluations for a run."""
+        query = "SELECT * FROM judge_evaluations WHERE run_id = ?"
+        params: list[Any] = [run_id]
+        if judge_role is not None:
+            query += " AND judge_role = ?"
+            params.append(judge_role)
+        if condition is not None:
+            query += " AND condition = ?"
+            params.append(condition)
+        query += " ORDER BY id ASC"
+
+        with self.connect() as conn:
+            rows = conn.execute(query, params).fetchall()
+        return [
+            {
+                "item_id": row["item_id"],
+                "judge_role": row["judge_role"],
+                "condition": row["condition"],
+                "presentation_order": row["presentation_order"],
+                "raw_output": row["raw_output"],
+                "raw_json_valid": bool(row["raw_json_valid"]),
+                "pydantic_valid": bool(row["pydantic_valid"]),
+                "repair_attempted": bool(row["repair_attempted"]),
+                "repair_succeeded": bool(row["repair_succeeded"]),
+                "scores": json.loads(row["scores_json"]) if row["scores_json"] else None,
+                "proposed_winner": row["proposed_winner"],
+                "derived_winner": row["derived_winner"],
+                "created_at_utc": row["created_at_utc"],
+            }
+            for row in rows
+        ]
+
+
