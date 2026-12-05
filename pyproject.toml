@@ -8,7 +8,11 @@ dependencies = [
     "httpx>=0.27,<1",
     "pydantic>=2.10,<3",
     "pyyaml>=6.0,<7",
+    "typer>=0.15,<1",
 ]
+
+[project.scripts]
+judge-audit = "judge_audit.cli:app"
 
 [project.optional-dependencies]
 data = [
