@@ -37,6 +37,7 @@ from judge_audit.infrastructure.executor import ResilientExecutor
 from judge_audit.infrastructure.rate_limiter import AsyncRateLimiter
 from judge_audit.providers import LLMProvider, MockProvider, build_provider
 from judge_audit.providers.base import ProviderRequest
+from judge_audit.reporting.markdown import generate_report
 
 app = typer.Typer(help="LLM-as-a-Judge Audit CLI")
 models_app = typer.Typer(help="Inspect configured models and roles")
@@ -485,3 +486,15 @@ def gate(
         raise typer.Exit(code=1)
     if res.status == "INCONCLUSIVE":
         raise typer.Exit(code=2)
+
+
+@app.command()
+def report(
+    run_id: Annotated[str, typer.Option("--run-id")] = "run_default",
+    output_dir: Annotated[Path, typer.Option("--output-dir")] = Path("results"),
+    db_path: Annotated[Path, typer.Option("--db-path")] = DEFAULT_DB,
+) -> None:
+    """Generate charts and RESULTS.md from stored SQLite evaluation records."""
+    db = AuditDatabase(db_path)
+    report_path = generate_report(db=db, run_id=run_id, output_dir=output_dir)
+    typer.echo(f"Generated report at {report_path}")
