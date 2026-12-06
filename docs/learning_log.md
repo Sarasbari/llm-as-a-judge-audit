@@ -2,10 +2,10 @@
 
 ## Current Progress
 
-- Current milestone: M9 — Research report and portfolio release
-- Current task: Automatic RESULTS.md generator, matplotlib charts, architecture/interview docs, and final README
-- Last completed milestone: M8 — Testing, packaging and CI
-- Next task: Learn and design M9 (Reporting, charts, and portfolio documentation)
+- Current milestone: M9 — Research report and portfolio release (Framework Complete; ready for live runs & final defense)
+- Current task: Expand Track A to 100 questions, run blind human annotations & live experiments, and defend knowledge gaps
+- Last completed milestone: M9 — Research report and portfolio release
+- Next task: Verbal defense of remaining knowledge gaps & optional live API runs
 
 ## Understanding Levels
 
@@ -239,6 +239,30 @@
 
 ---
 
+### Entry 010 — 2026-12-06
+
+**Topic:** M9 — Research Report & Portfolio Release (`reporting/charts.py`, `reporting/markdown.py`, `cli.py report`, portfolio docs)
+
+**Why it matters in this project:** Automates reproducible report and chart generation directly from stored SQLite records without fabricating unrun results, and documents the system for portfolio and interview defense.
+
+**Concept explanation:** Implemented headless `matplotlib` (`Agg`) PNG chart generation for all 5 required charts, automatic `RESULTS.md` generation from `AuditDatabase`, CLI `report` command, and `README.md` + `docs/ARCHITECTURE.md`, `DATA_FLOW.md`, `ENGINEERING_DECISIONS.md`, `INTERVIEW_PREP.md`.
+
+**My understanding in my own words:** Approved headless reporting design and offline verification.
+
+**Implementation/code studied:** `src/judge_audit/reporting/charts.py`, `markdown.py`, `src/judge_audit/cli.py`, `tests/integration/test_reporting.py`, `README.md`, `docs/*.md`.
+
+**Mistakes and debugging lessons:** Fixed one Ruff `E501` line-length violation in `markdown.py`.
+
+**Interview questions:** Compiled consolidated defense guide in `docs/INTERVIEW_PREP.md`.
+
+**Understanding level:** LEARNING / PRACTICED (all 9 milestones implemented and tested offline). Knowledge gaps in Entry 001 remain marked for independent verbal defense before marking `VERIFIED`.
+
+**Remaining doubts:** See Current Knowledge Gaps below.
+
+**Next step:** Conduct verbal defense of remaining knowledge gaps, then run live Track A expansion + blind human annotation + live API experiments.
+
+---
+
 ## Current Knowledge Gaps
 
 - Statistical testing details: McNemar's test (discordant pairs & Exact McNemar), Quadratic Weighted Kappa vs. nominal Cohen's Kappa, Holm multiple-comparison correction, and question-level cluster bootstrap for Track B.
@@ -258,6 +282,7 @@ Record questions answered confidently and questions requiring revision.
 - **M6 — Bias audit experiments (Completed 2026-12-04):** Created `prompts/judge_evidence_first.txt`, `judge_solve_first.txt`, `judge_external_reference.txt`; implemented `experiments/position_bias.py`, `verbosity.py`, `self_preference.py`, `ablations.py`, `repeatability.py`, plus `tests/unit/test_experiments.py` and `tests/regression/test_invariants.py`. Verified 34/34 tests passed and `ruff check .` passed.
 - **M7 — Mitigation and statistical analysis (Completed 2026-12-04):** Implemented pure-Python `metrics/stats.py` (Wilson, QWK, paired/cluster bootstrap, Exact & chi2 McNemar, Holm), `prompts/judge_anti_verbosity.txt`, `experiments/mitigation.py`, and `tests/unit/test_metrics.py`. Verified 39/39 tests passed and `ruff check .` passed.
 - **M8 — Testing, packaging and CI (Completed 2026-12-05):** Added `typer` & `judge-audit` entrypoint, `uv.lock`, `evaluation/gate.py`, `cli.py`, `.github/workflows/ci.yml`, and `tests/integration/test_cli.py`. Verified 41/41 tests passed, `ruff check .` passed, and `uv run judge-audit --help` works.
+- **M9 — Research report and portfolio release (Completed 2026-12-06):** Added `matplotlib`, implemented `reporting/charts.py` & `reporting/markdown.py`, wired `judge-audit report` in `cli.py`, added `tests/integration/test_reporting.py`, and authored `README.md`, `docs/ARCHITECTURE.md`, `DATA_FLOW.md`, `ENGINEERING_DECISIONS.md`, and `INTERVIEW_PREP.md`. Verified 42/42 tests passed and `ruff check .` passed.
 
 IMPORTANT:
 Never mark a topic VERIFIED without asking me to explain it independently or demonstrate it through implementation.
