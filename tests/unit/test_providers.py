@@ -2,12 +2,13 @@
 
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import httpx
 import pytest
 
-from judge_audit.config import ConfigurationError, load_app_config
+from judge_audit.config import ConfigurationError, load_app_config, load_dotenv
 from judge_audit.providers import (
     GeminiProvider,
     GroqProvider,
@@ -33,13 +34,33 @@ def _sample_request(*, json_mode: bool = True) -> ProviderRequest:
     )
 
 
-def test_load_app_config_and_mock_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_load_app_config_and_mock_provider(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     cfg = load_app_config(Path("configs/providers.yaml"), Path("configs/models.yaml"))
-    model_cfg, provider_cfg = cfg.get_role_model("judge_c")
+    model_cfg, provider_cfg = cfg.get_model("mock_model_a")
     assert model_cfg.provider == "mock"
 
     provider = build_provider(provider_cfg)
     assert isinstance(provider, MockProvider)
+
+    # Verify configured live roles use Groq + Gemini across three distinct families
+    gen_a, _ = cfg.get_role_model("generator_a")
+    gen_b, _ = cfg.get_role_model("generator_b")
+    judge_c, _ = cfg.get_role_model("judge_c")
+    assert gen_a.provider == "groq"
+    assert gen_b.provider == "groq"
+    assert judge_c.provider == "gemini"
+    assert len({gen_a.model_family, gen_b.model_family, judge_c.model_family}) == 3
+
+    # Verify load_dotenv populates missing env vars without overwriting existing ones
+    env_file = tmp_path / ".env"
+    env_file.write_text('FOO_TEST_KEY="from_dotenv"\nEXISTING_KEY=ignored\n', encoding="utf-8")
+    monkeypatch.delenv("FOO_TEST_KEY", raising=False)
+    monkeypatch.setenv("EXISTING_KEY", "from_shell")
+    load_dotenv(env_file)
+    assert os.environ["FOO_TEST_KEY"] == "from_dotenv"
+    assert os.environ["EXISTING_KEY"] == "from_shell"
 
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     _, groq_prov = cfg.get_model("groq_gpt_oss_120b")

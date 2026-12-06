@@ -1,5 +1,5 @@
 # Configuration-driven model selection.
-# Final generator/judge pairings are confirmed after pilot capability checks.
+# Generators and judges span three distinct model families across Groq and Gemini.
 # Official docs verified: 2026-12-03
 
 models:
@@ -60,9 +60,9 @@ models:
     docs_url: local://mock
 
 roles:
-  generator_a: mock_model_a
-  generator_b: mock_model_a
-  judge_a: mock_model_a
-  judge_b: mock_model_a
-  judge_c: mock_model_a
+  generator_a: groq_gpt_oss_120b
+  generator_b: groq_qwen3_27b
+  judge_a: groq_gpt_oss_120b
+  judge_b: groq_qwen3_27b
+  judge_c: gemini_2_5_flash
 

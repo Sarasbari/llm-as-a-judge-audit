@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from judge_audit.config import AppConfig, ModelConfig, load_app_config
+from judge_audit.config import AppConfig, ModelConfig, load_app_config, load_dotenv
 from judge_audit.datasets.mt_bench import load_track_b_sample
 from judge_audit.datasets.track_a import (
     load_track_a_questions,
@@ -47,6 +47,12 @@ audit_app = typer.Typer(help="Run controlled bias-audit experiments")
 app.add_typer(models_app, name="models")
 app.add_typer(data_app, name="data")
 app.add_typer(audit_app, name="audit")
+
+
+@app.callback()
+def _startup() -> None:
+    """Load local .env credentials (if present) before executing commands."""
+    load_dotenv()
 
 DEFAULT_DB = Path("results/judge_audit.db")
 DEFAULT_PROVIDERS = Path("configs/providers.yaml")

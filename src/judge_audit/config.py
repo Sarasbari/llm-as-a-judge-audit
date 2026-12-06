@@ -70,6 +70,25 @@ class AppConfig(BaseModel):
         return self.get_model(self.roles[role])
 
 
+def load_dotenv(dotenv_path: Path = Path(".env")) -> None:
+    """Load key=value pairs from a .env file into os.environ without overwriting."""
+    if not dotenv_path.is_file():
+        return
+    for raw_line in dotenv_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        if key.startswith("export "):
+            key = key[len("export ") :].strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+            value = value[1:-1]
+        if key:
+            os.environ.setdefault(key, value)
+
+
 def resolve_api_key(provider_cfg: ProviderConfig) -> str | None:
     """Resolve provider API key from environment; raise if required and missing."""
     if not provider_cfg.api_key_env:
