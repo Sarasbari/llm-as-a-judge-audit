@@ -20,8 +20,9 @@ build/
 *.sqlite-wal
 *.sqlite-shm
 
-# Large/raw external datasets (processed slices & provenance stay tracked)
+# Large/raw external datasets & runtime web uploads (processed slices stay tracked)
 data/raw/
+data/uploads/
 
 # Per-run product outputs (keep only results/CONTEXT.md contract tracked)
 results/*
@@ -29,4 +30,12 @@ results/*
 
 # Local ICM system map (maintained locally)
 map/
+
+# Next.js frontend build artifacts & dependencies
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/coverage/
+frontend/*.tsbuildinfo
+frontend/.env*.local
 

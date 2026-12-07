@@ -19,6 +19,11 @@ judge-audit = "judge_audit.cli:app"
 data = [
     "datasets>=3.0",
 ]
+web = [
+    "fastapi>=0.115,<1",
+    "python-multipart>=0.0.18,<1",
+    "uvicorn[standard]>=0.32,<1",
+]
 
 [dependency-groups]
 dev = [
