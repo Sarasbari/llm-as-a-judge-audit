@@ -50,9 +50,9 @@ def test_cli_end_to_end_mock_workflow(tmp_path: Path) -> None:
     assert res_models.exit_code == 0
     assert "mock_model_a" in res_models.stdout
 
-    res_data = runner.invoke(app, ["data", "validate", "--expected-per-category", "2"])
+    res_data = runner.invoke(app, ["data", "validate", "--expected-per-category", "25"])
     assert res_data.exit_code == 0
-    assert "Track A valid: 8 items" in res_data.stdout
+    assert "Track A valid: 100 items" in res_data.stdout
 
     res_dry = runner.invoke(
         app,
@@ -109,3 +109,88 @@ def test_cli_end_to_end_mock_workflow(tmp_path: Path) -> None:
     assert res_gate_pass.exit_code == 0
     assert "GATE: PASS" in res_gate_pass.stdout
 
+
+def test_cli_ablations_mitigation_preflight_and_scientific_gate(tmp_path: Path) -> None:
+    from judge_audit.infrastructure.db import AuditDatabase
+
+    db_path = tmp_path / "cli_ext.db"
+    assert runner.invoke(app, ["init", "--db-path", str(db_path)]).exit_code == 0
+
+    res_gen = runner.invoke(
+        app,
+        ["generate", "--mock", "--limit", "2", "--run-id", "r_ext", "--db-path", str(db_path)],
+    )
+    assert res_gen.exit_code == 0
+
+    # Baseline judge + each distinct ablation condition
+    assert (
+        runner.invoke(
+            app, ["judge", "--mock", "--run-id", "r_ext", "--db-path", str(db_path)]
+        ).exit_code
+        == 0
+    )
+    for variant in ("baseline", "evidence_first", "solve_first", "external_reference"):
+        res_abl = runner.invoke(
+            app,
+            [
+                "audit",
+                "ablation",
+                "--variant",
+                variant,
+                "--mock",
+                "--run-id",
+                "r_ext",
+                "--db-path",
+                str(db_path),
+            ],
+        )
+        assert res_abl.exit_code == 0, res_abl.output
+        assert f"condition=ablation:{variant}" in res_abl.stdout
+
+    # Invalid ablation variant rejected
+    res_bad = runner.invoke(
+        app,
+        ["audit", "ablation", "--variant", "unknown_v", "--db-path", str(db_path)],
+    )
+    assert res_bad.exit_code == 2
+
+    # Combined mitigation writes distinct condition
+    res_mit = runner.invoke(
+        app,
+        ["audit", "mitigation", "--mock", "--run-id", "r_ext", "--db-path", str(db_path)],
+    )
+    assert res_mit.exit_code == 0, res_mit.output
+    assert "Combined mitigation complete" in res_mit.stdout
+
+    db = AuditDatabase(db_path)
+    conditions = {e["condition"] for e in db.get_judge_evaluations(run_id="r_ext")}
+    assert {
+        "baseline",
+        "ablation:baseline",
+        "ablation:evidence_first",
+        "ablation:solve_first",
+        "ablation:external_reference",
+        "mitigation:combined",
+    }.issubset(conditions)
+
+    # Scientific gate refuses readiness without 100 blind human labels (exit 2)
+    res_sci_gate = runner.invoke(
+        app,
+        [
+            "gate",
+            "--run-id",
+            "r_ext",
+            "--min-samples",
+            "2",
+            "--scientific",
+            "--db-path",
+            str(db_path),
+        ],
+    )
+    assert res_sci_gate.exit_code == 2
+    assert "INCONCLUSIVE" in res_sci_gate.stdout
+
+    # Offline preflight check
+    res_pre = runner.invoke(app, ["models", "preflight", "--mock", "--role", "judge_c"])
+    assert res_pre.exit_code == 0
+    assert '"schema_ok": true' in res_pre.stdout
