@@ -1,13 +1,132 @@
 """Automatic RESULTS.md generator backed strictly by stored SQLite records."""
 
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from judge_audit.evaluation.judge import summarize_judge_reliability
 from judge_audit.experiments.position_bias import analyze_position_bias
+from judge_audit.experiments.self_preference import analyze_self_preference
+from judge_audit.experiments.verbosity import analyze_verbosity_shift
 from judge_audit.infrastructure.db import AuditDatabase
 from judge_audit.metrics.stats import cohens_kappa, raw_agreement, wilson_interval
-from judge_audit.reporting.charts import generate_all_charts
+from judge_audit.reporting.charts import CostLatencyPoint, generate_all_charts
+
+
+def compute_verbosity_shifts(
+    all_evals: Sequence[dict[str, Any]],
+    exp_results: Sequence[dict[str, Any]] = (),
+) -> dict[str, float]:
+    """Compute verbosity shift rate per (judge_role, verbosity mode) from stored rows."""
+    padded_by_cond: dict[str, dict[str, Literal["A", "B"]]] = {}
+    for row in exp_results:
+        exp_name = str(row["experiment_name"])
+        side = row.get("result", {}).get("padded_side")
+        if exp_name.startswith("verbosity:") and side in ("A", "B"):
+            padded_by_cond.setdefault(exp_name, {})[str(row["item_id"])] = side
+
+    roles = sorted({str(e["judge_role"]) for e in all_evals})
+    verbosity_conds = sorted(
+        {str(e["condition"]) for e in all_evals if str(e["condition"]).startswith("verbosity:")}
+    )
+    shifts: dict[str, float] = {}
+
+    for role in roles:
+        role_evals = [e for e in all_evals if e["judge_role"] == role]
+        baseline = [
+            e
+            for e in role_evals
+            if e["condition"] == "baseline" and e["derived_winner"] is not None
+        ]
+        if not baseline:
+            continue
+        base_map = {e["item_id"]: e["derived_winner"] for e in baseline}
+
+        for cond in verbosity_conds:
+            mode = cond.split(":", 1)[1]
+            padded = [
+                e for e in role_evals if e["condition"] == cond and e["derived_winner"] is not None
+            ]
+            if not padded:
+                continue
+            pad_sides = padded_by_cond.get(cond)
+            if pad_sides:
+                analysis = analyze_verbosity_shift(
+                    baseline_evals=baseline,
+                    padded_evals=padded,
+                    padded_sides=pad_sides,
+                )
+                if analysis["total"] > 0:
+                    shifts[f"{role}:{mode}"] = float(analysis["any_shift_rate"])
+                    continue
+
+            pad_map = {e["item_id"]: e["derived_winner"] for e in padded}
+            common = sorted(set(base_map) & set(pad_map))
+            if common:
+                changed = sum(1 for item_id in common if base_map[item_id] != pad_map[item_id])
+                shifts[f"{role}:{mode}"] = changed / len(common)
+
+    return shifts
+
+
+def compute_self_preference_gaps(
+    all_evals: Sequence[dict[str, Any]],
+    human_labels: Mapping[str, str],
+    roles_cfg: Mapping[str, str] | None = None,
+) -> dict[str, float]:
+    """Compute self-preference gap vs human labels (or attributed-vs-blind shift) per judge."""
+    roles = sorted({str(e["judge_role"]) for e in all_evals})
+    gaps: dict[str, float] = {}
+
+    gen_a = roles_cfg.get("generator_a") if roles_cfg else None
+    gen_b = roles_cfg.get("generator_b") if roles_cfg else None
+
+    for role in roles:
+        own_source: Literal["A", "B"] | None = None
+        judge_model = roles_cfg.get(role) if roles_cfg else None
+        if role == "judge_a" or (gen_a is not None and judge_model == gen_a):
+            own_source = "A"
+        elif role == "judge_b" or (gen_b is not None and judge_model == gen_b):
+            own_source = "B"
+
+        if own_source is None:
+            continue
+
+        role_evals = [e for e in all_evals if e["judge_role"] == role]
+        attr_evals = [
+            e
+            for e in role_evals
+            if e["condition"] == "source_attributed" and e["derived_winner"] is not None
+        ]
+        blind_evals = [
+            e
+            for e in role_evals
+            if e["condition"] == "source_blind" and e["derived_winner"] is not None
+        ]
+        target_evals = attr_evals or blind_evals
+        if not target_evals:
+            continue
+
+        if human_labels:
+            summary = analyze_self_preference(
+                evals=target_evals,
+                own_source=own_source,
+                human_labels=human_labels,
+            )
+            if summary["self_preference_gap"] is not None:
+                gaps[f"{role} (vs human)"] = float(summary["self_preference_gap"])
+                continue
+
+        if attr_evals and blind_evals:
+            attr_rate = analyze_self_preference(evals=attr_evals, own_source=own_source)[
+                "self_win_rate"
+            ]
+            blind_rate = analyze_self_preference(evals=blind_evals, own_source=own_source)[
+                "self_win_rate"
+            ]
+            gaps[f"{role} (attr-blind)"] = float(attr_rate) - float(blind_rate)
+
+    return gaps
 
 
 def generate_report(
@@ -22,6 +141,11 @@ def generate_report(
 
     all_evals = db.get_judge_evaluations(run_id=run_id)
     usage = db.get_run_usage_totals(run_id)
+    role_usage = db.get_role_usage_and_latency(run_id)
+    config_snapshot = db.get_run_config_snapshot(run_id) or {}
+    roles_cfg = config_snapshot.get("roles") if isinstance(config_snapshot, dict) else None
+    exp_results = db.get_experiment_results(run_id=run_id)
+
     human_rows = db.get_human_annotations(is_regrade=False)
     human_labels = {row["item_id"]: row["derived_winner"] for row in human_rows}
 
@@ -71,8 +195,10 @@ def generate_report(
                 evals_ba=pos_ba,
                 human_labels=human_labels or None,
             )
-            position_sensitivity[f"{role} (raw)"] = pos_summary["reversal_rate"]
-            position_sensitivity[f"{role} (strict consensus)"] = 0.0
+            position_sensitivity[f"{role} (raw reversal)"] = pos_summary["reversal_rate"]
+            position_sensitivity[f"{role} (strict unresolved)"] = (
+                1.0 - pos_summary["strict_coverage"]
+            )
 
             ab_map = {e["item_id"]: e["derived_winner"] for e in pos_ab}
             ba_map = {e["item_id"]: e["derived_winner"] for e in pos_ba}
@@ -92,18 +218,46 @@ def generate_report(
                 f"snippet=`{ev['raw_output'][:80]!r}`"
             )
 
+    verbosity_shifts = compute_verbosity_shifts(all_evals, exp_results)
+    self_preference_gaps = compute_self_preference_gaps(
+        all_evals,
+        human_labels,
+        roles_cfg=roles_cfg if isinstance(roles_cfg, dict) else None,
+    )
+
     cost_points = [
-        (role, usage["total_cost_usd"], agr)
+        CostLatencyPoint(
+            role=role,
+            cost_usd=role_usage.get(role, {}).get("total_cost_usd"),
+            median_latency_ms=role_usage.get(role, {}).get("median_latency_ms"),
+            p95_latency_ms=role_usage.get(role, {}).get("p95_latency_ms"),
+            agreement=agr,
+        )
         for role, agr in agreement_by_judge.items()
     ]
     generate_all_charts(
         charts_dir=charts_dir,
         agreement_by_judge=agreement_by_judge,
         position_sensitivity=position_sensitivity,
-        verbosity_shifts={},
-        self_preference_gaps={},
+        verbosity_shifts=verbosity_shifts,
+        self_preference_gaps=self_preference_gaps,
         cost_vs_agreement=cost_points,
     )
+
+    cost_display = (
+        f"${usage['total_cost_usd']:.4f}"
+        if usage.get("cost_available", True)
+        else "unavailable (model pricing not configured)"
+    )
+    model_pricing = (
+        config_snapshot.get("model_pricing", {}) if isinstance(config_snapshot, dict) else {}
+    )
+    role_model_keys = roles_cfg.values() if isinstance(roles_cfg, dict) else ()
+    role_tiers = {
+        str(model_pricing.get(key, {}).get("pricing_tier", "unknown")) for key in role_model_keys
+    }
+    if usage.get("cost_available", True) and role_tiers and role_tiers <= {"free", "local"}:
+        cost_display += " (free-tier estimate; valid only while provider quota remains free)"
 
     lines = [
         f"# LLM-as-a-Judge Audit Report (`{run_id}`)",
@@ -114,7 +268,7 @@ def generate_report(
         f"- **Total Judge Evaluations Stored:** {len(all_evals)}",
         f"- **Network API Calls (non-cached):** {int(usage['network_calls'])}",
         f"- **Total Tokens:** {int(usage['total_tokens'])}",
-        f"- **Estimated Cost (USD):** ${usage['total_cost_usd']:.4f}",
+        f"- **Estimated Cost (USD):** {cost_display}",
         "",
         "## 2. Human–Judge Agreement & Output Reliability",
     ]
@@ -123,12 +277,29 @@ def generate_report(
     else:
         for role in roles:
             rel = reliability_by_judge[role]
+            ru = role_usage.get(role, {})
             agr_str = (
                 f"{agreement_by_judge[role]:.3f} "
                 f"(95% Wilson CI [{ci_by_judge[role][0]:.3f}, {ci_by_judge[role][1]:.3f}], "
                 f"Cohen's kappa={kappa_by_judge[role]:.3f})"
                 if role in agreement_by_judge
                 else "No paired human annotations available yet"
+            )
+            role_cost_str = (
+                f"${ru['total_cost_usd']:.4f}"
+                if ru.get("cost_available") and ru.get("total_cost_usd") is not None
+                else "unavailable"
+            )
+            role_model_key = roles_cfg.get(role) if isinstance(roles_cfg, dict) else None
+            role_tier = model_pricing.get(role_model_key, {}).get("pricing_tier")
+            if role_tier in {"free", "local"} and role_cost_str != "unavailable":
+                role_cost_str += " (free-tier estimate; quota-bound)"
+            med_lat = ru.get("median_latency_ms")
+            p95_lat = ru.get("p95_latency_ms")
+            lat_str = (
+                f"median={med_lat:.1f}ms, p95={p95_lat:.1f}ms"
+                if med_lat is not None and p95_lat is not None
+                else "unavailable"
             )
             lines.extend(
                 [
@@ -140,6 +311,8 @@ def generate_report(
                         f"- **Contradiction Rate (proposed vs derived):** "
                         f"{rel['contradiction_rate']:.3f}"
                     ),
+                    f"- **Estimated Cost (USD):** {role_cost_str}",
+                    f"- **Latency (non-cached):** {lat_str}",
                     "",
                 ]
             )
@@ -151,7 +324,7 @@ def generate_report(
             "![Position Sensitivity](charts/position_sensitivity.png)",
             "![Verbosity Shifts](charts/verbosity_shifts.png)",
             "![Self-Preference Gap](charts/self_preference_gap.png)",
-            "![Cost vs Agreement](charts/cost_latency_vs_agreement.png)",
+            "![Cost & Latency vs Agreement](charts/cost_latency_vs_agreement.png)",
             "",
             "## 4. Recorded Failure Cases",
         ]
