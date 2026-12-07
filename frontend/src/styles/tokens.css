@@ -1,0 +1,40 @@
+/* JudgeLab Design System Tokens — Bold Graphic / Editorial Technical */
+
+:root {
+  /* Core Palette */
+  --jl-paper: #F4F1E9;
+  --jl-paper-raised: #FBFAF6;
+  --jl-ink: #17191C;
+  --jl-ink-soft: #292C31;
+  --jl-cobalt: #3559E8;
+  --jl-cobalt-hover: #2948C8;
+  --jl-signal: #F05A38;
+  --jl-sage: #B7C7B2;
+  --jl-text: #202226;
+  --jl-text-muted: #6C6F73;
+  --jl-border: #D8D4CA;
+  --jl-grid: #E7E2D8;
+
+  /* Semantic Status Colors */
+  --jl-success: #26734D;
+  --jl-warning: #A96916;
+  --jl-danger: #B9382D;
+  --jl-info: #315FA8;
+
+  /* Radii & Elevation */
+  --jl-radius-control: 4px;
+  --jl-radius-default: 6px;
+  --jl-radius-panel: 8px;
+  --jl-shadow-popover: 0 8px 24px rgba(23, 25, 28, 0.12);
+
+  /* Layout */
+  --jl-sidebar-width: 248px;
+  --jl-topbar-height: 68px;
+
+  /* Motion (Emil Kowalski easing & durations) */
+  --jl-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --jl-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --jl-duration-fast: 150ms;
+  --jl-duration-base: 200ms;
+}
+
