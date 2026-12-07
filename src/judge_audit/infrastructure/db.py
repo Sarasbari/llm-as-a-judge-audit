@@ -129,6 +129,68 @@ CREATE TABLE IF NOT EXISTS computed_metrics (
     created_at_utc TEXT NOT NULL,
     FOREIGN KEY(run_id) REFERENCES experiment_runs(run_id)
 );
+
+CREATE TABLE IF NOT EXISTS web_jobs (
+    job_id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    job_type TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'queued',
+    idempotency_key TEXT UNIQUE NOT NULL,
+    attempt_number INTEGER NOT NULL DEFAULT 0,
+    worker_id TEXT,
+    lease_expires_at_utc TEXT,
+    heartbeat_at_utc TEXT,
+    progress_completed INTEGER NOT NULL DEFAULT 0,
+    progress_total INTEGER,
+    control_signal TEXT,
+    error_json TEXT,
+    created_at_utc TEXT NOT NULL,
+    updated_at_utc TEXT NOT NULL,
+    FOREIGN KEY(run_id) REFERENCES experiment_runs(run_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_web_jobs_state_created ON web_jobs(state, created_at_utc);
+CREATE INDEX IF NOT EXISTS idx_web_jobs_run_id ON web_jobs(run_id);
+
+CREATE TABLE IF NOT EXISTS run_events (
+    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL,
+    job_id TEXT,
+    event_type TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at_utc TEXT NOT NULL,
+    FOREIGN KEY(run_id) REFERENCES experiment_runs(run_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_run_events_run_event ON run_events(run_id, event_id);
+
+CREATE TABLE IF NOT EXISTS annotation_sessions (
+    session_id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    item_id TEXT NOT NULL,
+    is_regrade INTEGER NOT NULL DEFAULT 0,
+    presentation_order_json TEXT NOT NULL,
+    identity_mapping_json TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'open',
+    expires_at_utc TEXT NOT NULL,
+    created_at_utc TEXT NOT NULL,
+    submitted_at_utc TEXT,
+    FOREIGN KEY(item_id) REFERENCES items(item_id)
+);
+
+CREATE TABLE IF NOT EXISTS dataset_versions (
+    version_id TEXT PRIMARY KEY,
+    dataset_id TEXT NOT NULL,
+    track TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    record_count INTEGER NOT NULL,
+    provenance_json TEXT NOT NULL,
+    artifact_path TEXT NOT NULL,
+    created_at_utc TEXT NOT NULL,
+    UNIQUE(dataset_id, sha256)
+);
 """
 
 
