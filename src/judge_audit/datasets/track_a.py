@@ -35,9 +35,7 @@ def load_track_a_questions(path: Path) -> list[TrackAQuestion]:
             try:
                 question = TrackAQuestion.model_validate_json(stripped)
             except ValidationError as exc:
-                raise ValueError(
-                    f"Invalid Track A record at {path}:{line_num}: {exc}"
-                ) from exc
+                raise ValueError(f"Invalid Track A record at {path}:{line_num}: {exc}") from exc
 
             if question.question_id in seen_ids:
                 first_line = seen_ids[question.question_id]
@@ -71,4 +69,3 @@ def validate_category_balance(
         )
 
     return result
-

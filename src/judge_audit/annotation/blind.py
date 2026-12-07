@@ -201,4 +201,3 @@ def run_blind_annotation_session(
         results.append({"item_id": pair.item_id, "derived_winner": canonical_winner})
 
     return results
-

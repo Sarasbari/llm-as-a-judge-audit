@@ -61,7 +61,7 @@ def test_mcnemar_exact_vs_chi2_and_zero_discordant() -> None:
 def test_holm_correction_filters_single_weak_p_value() -> None:
     p_vals = [0.001, 0.04] + [0.5] * 10
     corrected = holm_correction(p_vals, alpha=0.05)
-    assert corrected[0][1] is True   # 0.001 * 12 = 0.012 <= 0.05
+    assert corrected[0][1] is True  # 0.001 * 12 = 0.012 <= 0.05
     assert corrected[1][1] is False  # 0.04 * 11 = 0.44 > 0.05
 
 
@@ -152,4 +152,3 @@ def test_combined_mitigation_and_baseline_comparison(tmp_path: Path) -> None:
     assert comp["mitigated_end_to_end_agreement"] == 1.0
     assert comp["cost_delta_usd"] == pytest.approx(0.02)
     assert raw_agreement(["A", "B"], ["A", "B"]) == 1.0
-

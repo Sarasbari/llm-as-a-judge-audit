@@ -60,4 +60,3 @@ def remap_winner(
     if displayed_winner in ("2", "B"):
         return presentation_order[1]
     raise ValueError(f"Unsupported displayed winner: {displayed_winner}")
-

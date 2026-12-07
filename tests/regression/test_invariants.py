@@ -107,4 +107,3 @@ def test_regression_padding_preserves_original_response_identity() -> None:
     assert transformed[0]["response_a"] == "OrigA"
     assert transformed[0]["response_b"].startswith("OrigB")
     assert pairs[0]["response_b"] == "OrigB"
-

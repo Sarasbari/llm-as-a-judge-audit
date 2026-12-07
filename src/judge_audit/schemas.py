@@ -87,4 +87,3 @@ class TrackBComparison(BaseModel):
     conversation_b: list[ChatMessage] = Field(min_length=2)
     dataset_revision: NonEmptyStr
     license: NonEmptyStr = "cc-by-4.0"
-

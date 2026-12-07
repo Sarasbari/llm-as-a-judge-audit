@@ -87,8 +87,15 @@ def test_blind_annotation_and_regrade_persist_immutable_records(tmp_path: Path) 
     # Scripted input includes one invalid score ('9') to test validation loop
     scripted = iter(
         [
-            "9", "2", "2", "2", "n",  # Option 1 (which is B): 2/2/2
-            "1", "1", "1", "n",       # Option 2 (which is A): 1/1/1
+            "9",
+            "2",
+            "2",
+            "2",
+            "n",  # Option 1 (which is B): 2/2/2
+            "1",
+            "1",
+            "1",
+            "n",  # Option 2 (which is A): 1/1/1
             "Option 1 explains evaluation at def time.",
         ]
     )
@@ -114,8 +121,14 @@ def test_blind_annotation_and_regrade_persist_immutable_records(tmp_path: Path) 
     )
     scripted_regrade = iter(
         [
-            "1", "1", "1", "n",
-            "2", "2", "2", "n",
+            "1",
+            "1",
+            "1",
+            "n",
+            "2",
+            "2",
+            "2",
+            "n",
             "Regrade confirms B is stronger.",
         ]
     )
@@ -134,4 +147,3 @@ def test_blind_annotation_and_regrade_persist_immutable_records(tmp_path: Path) 
     assert len(second_pass) == 1
     assert first_pass[0]["derived_winner"] == "B"
     assert second_pass[0]["derived_winner"] == "B"
-

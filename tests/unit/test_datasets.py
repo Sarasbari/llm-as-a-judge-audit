@@ -93,7 +93,7 @@ def test_load_track_a_questions_rejects_duplicates_and_bad_lines(tmp_path: Path)
         load_track_a_questions(jsonl)
 
     bad_jsonl = tmp_path / "bad.jsonl"
-    bad_jsonl.write_text(f"{row1}\n{{\"question_id\": \"q2\"}}\n", encoding="utf-8")
+    bad_jsonl.write_text(f'{row1}\n{{"question_id": "q2"}}\n', encoding="utf-8")
     with pytest.raises(ValueError, match=":2:"):
         load_track_a_questions(bad_jsonl)
 

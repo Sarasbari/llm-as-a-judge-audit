@@ -112,9 +112,7 @@ def load_track_b_sample(path: Path) -> list[TrackBComparison]:
             try:
                 item = TrackBComparison.model_validate_json(stripped)
             except ValidationError as exc:
-                raise ValueError(
-                    f"Invalid Track B record at {path}:{line_num}: {exc}"
-                ) from exc
+                raise ValueError(f"Invalid Track B record at {path}:{line_num}: {exc}") from exc
             if item.comparison_id in seen_ids:
                 raise ValueError(
                     f"Duplicate comparison_id '{item.comparison_id}' at {path}:{line_num}"
