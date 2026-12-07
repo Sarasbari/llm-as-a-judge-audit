@@ -29,7 +29,8 @@ jobs:
       - name: Run unit, integration, and regression tests (offline, $0 API calls)
         run: uv run pytest -v
 
-      - name: Smoke check CLI and dataset validation
+      - name: Smoke check CLI, ICM links, and dataset validation
         run: |
           uv run judge-audit --help
           uv run judge-audit data validate --expected-per-category 25
+          if [ -f map/_tools/links.py ]; then python3 -I map/_tools/links.py .; fi

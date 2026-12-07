@@ -38,6 +38,7 @@ packages = ["src/judge_audit"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["map/_tools"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
