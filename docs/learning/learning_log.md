@@ -2,10 +2,10 @@
 
 ## Current Progress
 
-- Current milestone: M9 — Research report and portfolio release (Framework Complete; ready for live runs & final defense)
-- Current task: Expand Track A to 100 questions, run blind human annotations & live experiments, and defend knowledge gaps
-- Last completed milestone: M9 — Research report and portfolio release
-- Next task: Verbal defense of remaining knowledge gaps & optional live API runs
+- Current milestone: JudgeLab v2 Web Platform (Phases 0–5 complete & verified via automated checks; live browser visual QA pending Chrome)
+- Current task: Visual browser QA against `docs/web/DESIGN_QA.md` and live benchmark runs
+- Last completed milestone: JudgeLab v2 Web Extension (Phases 0–5 + automated Phase 6 backend/frontend checks)
+- Next task: Launch FastAPI + Next.js locally and complete `DESIGN_QA.md` visual review in Chrome
 
 ## Understanding Levels
 
@@ -263,6 +263,32 @@
 
 ---
 
+### Entry 011 — 2026-12-07
+
+**Topic:** JudgeLab v2 Web Platform (Phases 0–6: Application Services, Durable SQLite Worker, FastAPI Backend, Next.js Frontend)
+
+**Why it matters in this project:** Exposes the existing Python evaluation engine over a local-first web interface without duplicating rubric, metric, or experiment logic, and without weakening blind annotation secrecy or CLI compatibility.
+
+**Concept explanation:** Extracted Typer-free `application/` services shared by `cli.py` and `web_api/`; added idempotent SQLite migrations (`web_jobs`, `run_events`, `annotation_sessions`, `dataset_versions`); built `WebWorker` with atomic job claiming, leases, and SSE event replay; built `web_api/` on FastAPI; and implemented the Bold Graphic / Editorial Technical Next.js frontend (`frontend/`).
+
+**My understanding in my own words:** Approved phased rollout (Phases 0–6) with `results/judge_audit.db` backup and strict backend/frontend separation.
+
+**Implementation/code studied:** `docs/web/AS_BUILT_AUDIT.md`, `src/judge_audit/application/*`, `src/judge_audit/web_jobs/*`, `src/judge_audit/web_api/*`, `tests/unit/test_application_services.py`, `tests/integration/test_web_jobs.py`, `tests/integration/test_web_api.py`, `frontend/src/*`.
+
+**Mistakes and debugging lessons:**
+- Resolved a `SIGBUS` (`Bus error`) during initial `next build` caused by a truncated `@next/swc-linux-x64-gnu` native binary left behind when the first `create-next-app` command timed out/was cancelled; reinstalling the native binary restored clean builds.
+- Ensured synchronous `AuditDatabase` reads in FastAPI route handlers run inside `asyncio.to_thread(...)` so the ASGI loop never blocks.
+
+**Interview questions:** Practiced why FastAPI must never call Typer handlers or `asyncio.run()`, how `annotation_sessions` prevents client-side identity leakage, and how SQLite job leases recover from worker crashes.
+
+**Understanding level:** LEARNING / PRACTICED (all JudgeLab v2 code implemented and verified via automated checks; live browser visual QA pending Chrome remote debugging).
+
+**Remaining doubts:** Same statistical & canonicalization defense items from Entry 001 remain open for verbal defense.
+
+**Next step:** Start `uvicorn` (`127.0.0.1:8000`) and `npm run start` (`127.0.0.1:3000`) locally to complete `docs/web/DESIGN_QA.md` visual verification in Chrome.
+
+---
+
 ## Current Knowledge Gaps
 
 - Statistical testing details: McNemar's test (discordant pairs & Exact McNemar), Quadratic Weighted Kappa vs. nominal Cohen's Kappa, Holm multiple-comparison correction, and question-level cluster bootstrap for Track B.
@@ -283,6 +309,7 @@ Record questions answered confidently and questions requiring revision.
 - **M7 — Mitigation and statistical analysis (Completed 2026-12-04):** Implemented pure-Python `metrics/stats.py` (Wilson, QWK, paired/cluster bootstrap, Exact & chi2 McNemar, Holm), `prompts/judge_anti_verbosity.txt`, `experiments/mitigation.py`, and `tests/unit/test_metrics.py`. Verified 39/39 tests passed and `ruff check .` passed.
 - **M8 — Testing, packaging and CI (Completed 2026-12-05):** Added `typer` & `judge-audit` entrypoint, `uv.lock`, `evaluation/gate.py`, `cli.py`, `.github/workflows/ci.yml`, and `tests/integration/test_cli.py`. Verified 41/41 tests passed, `ruff check .` passed, and `uv run judge-audit --help` works.
 - **M9 — Research report and portfolio release (Completed 2026-12-06):** Added `matplotlib`, implemented `reporting/charts.py` & `reporting/markdown.py`, wired `judge-audit report` in `cli.py`, added `tests/integration/test_reporting.py`, and authored `README.md`, `docs/ARCHITECTURE.md`, `DATA_FLOW.md`, `ENGINEERING_DECISIONS.md`, and `INTERVIEW_PREP.md`. Verified 42/42 tests passed and `ruff check .` passed.
+- **JudgeLab v2 Web Platform (Completed 2026-12-07):** Audited baseline (`docs/web/AS_BUILT_AUDIT.md`), extracted `application/` services, backed up `results/judge_audit.db`, added durable `web_jobs`/`run_events`/`annotation_sessions`/`dataset_versions` migrations & `WebWorker`, implemented `web_api/` (FastAPI) and `frontend/` (Next.js 16 + Tailwind v4 + Recharts + TanStack Query). Verified `ruff check .`, `ruff format --check src tests` (77 files), `mypy src` (63 files), `pytest -v` (66 passed, 1 deselected), `tsc --noEmit`, `npm run lint`, and `npm run build` (13 routes). Live Chrome visual verification remains unrun locally (`DevToolsActivePort` unavailable).
 
 IMPORTANT:
 Never mark a topic VERIFIED without asking me to explain it independently or demonstrate it through implementation.
