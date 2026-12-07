@@ -1,8 +1,11 @@
 """Baseline judge orchestration, structured validation, bounded repair, and reliability."""
 
+import asyncio
 import json
+import logging
+import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -13,6 +16,15 @@ from judge_audit.evaluation.rubric import CriterionScores, Winner, derive_winner
 from judge_audit.infrastructure.db import AuditDatabase
 from judge_audit.infrastructure.executor import ResilientExecutor
 from judge_audit.providers.base import LLMProvider, Message, ProviderRequest
+from judge_audit.providers.schema_adapter import provider_schema
+
+logger = logging.getLogger(__name__)
+
+_TAG_BREAKOUT_RE = re.compile(
+    r"<(/?(?:question|answer_1|answer_2|reference_solution|expected_points|critical_errors))>",
+    re.IGNORECASE,
+)
+_TEMPLATE_TOKEN_RE = re.compile(r"\{\{|\}\}|\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 
 
 class JudgeOutputSchema(BaseModel):
@@ -29,6 +41,28 @@ class JudgeOutputSchema(BaseModel):
 def load_prompt_template(path: Path) -> str:
     """Load a judge prompt template from disk."""
     return path.read_text(encoding="utf-8")
+
+
+def sanitize_untrusted_text(text: str) -> str:
+    """Neutralize boundary XML tags inside untrusted candidate or question text."""
+    return _TAG_BREAKOUT_RE.sub(r"&lt;\1&gt;", text)
+
+
+def render_prompt_template(template: str, **values: str) -> str:
+    """Render {key} placeholders in a single pass without re-scanning substituted values."""
+
+    def _replace(match: re.Match[str]) -> str:
+        token = match.group(0)
+        if token == "{{":
+            return "{"
+        if token == "}}":
+            return "}"
+        key = match.group(1)
+        if key not in values:
+            raise KeyError(f"Missing template variable: '{key}'")
+        return values[key]
+
+    return _TEMPLATE_TOKEN_RE.sub(_replace, template)
 
 
 def parse_judge_output(raw_text: str) -> tuple[JudgeOutputSchema | None, bool, bool]:
@@ -51,6 +85,8 @@ def _build_repair_request(
     model_id: str,
     invalid_output: str,
     max_tokens: int,
+    json_mode: bool = True,
+    json_schema: dict[str, Any] | None = None,
 ) -> ProviderRequest:
     repair_prompt = (
         "Your previous output was not valid JSON matching the required schema.\n"
@@ -64,8 +100,25 @@ def _build_repair_request(
         messages=[Message(role="user", content=repair_prompt)],
         temperature=0.0,
         max_tokens=max_tokens,
-        json_mode=True,
+        json_mode=json_mode,
+        json_schema=json_schema,
     )
+
+
+def _resolve_judge_json_schema(
+    *,
+    provider_name: str,
+    model_cfg: ModelConfig,
+) -> dict[str, Any] | None:
+    if model_cfg.supports_strict_schema:
+        return provider_schema(provider_name, JudgeOutputSchema.model_json_schema())
+    if model_cfg.supports_json_mode:
+        logger.info(
+            "Strict schema disabled for %s/%s; explicitly falling back to JSON mode.",
+            provider_name,
+            model_cfg.model_id,
+        )
+    return None
 
 
 async def evaluate_pair_with_judge(
@@ -85,21 +138,35 @@ async def evaluate_pair_with_judge(
     db: AuditDatabase,
     executor: ResilientExecutor,
     bypass_cache: bool = False,
+    extra_template_vars: Mapping[str, str] | None = None,
 ) -> Winner | None:
     """Evaluate one candidate pair, perform max 1 bounded repair if needed, and persist."""
     answer_1 = response_a if presentation_order == ("A", "B") else response_b
     answer_2 = response_b if presentation_order == ("A", "B") else response_a
-    prompt = prompt_template.format(
-        question=question_text,
-        answer_1=answer_1,
-        answer_2=answer_2,
+
+    template_vars: dict[str, str] = {
+        "question": sanitize_untrusted_text(question_text),
+        "answer_1": sanitize_untrusted_text(answer_1),
+        "answer_2": sanitize_untrusted_text(answer_2),
+    }
+    if extra_template_vars:
+        for k, v in extra_template_vars.items():
+            template_vars[k] = sanitize_untrusted_text(v)
+
+    prompt = render_prompt_template(prompt_template, **template_vars)
+    json_schema = _resolve_judge_json_schema(
+        provider_name=provider.provider_name,
+        model_cfg=model_cfg,
     )
+    schema_tag = "strict_v1" if json_schema is not None else "json_mode_v1"
+
     request = ProviderRequest(
         model_id=model_cfg.model_id,
         messages=[Message(role="user", content=prompt)],
         temperature=0.0,
         max_tokens=min(1024, model_cfg.max_output_tokens),
         json_mode=model_cfg.supports_json_mode,
+        json_schema=json_schema,
     )
 
     exec_res = await executor.execute(
@@ -110,6 +177,7 @@ async def evaluate_pair_with_judge(
         item_id=item_id,
         model_cfg=model_cfg,
         prompt_version=prompt_version,
+        schema_version=schema_tag,
         bypass_cache=bypass_cache,
     )
     raw_text = exec_res.response.text
@@ -123,6 +191,8 @@ async def evaluate_pair_with_judge(
             model_id=model_cfg.model_id,
             invalid_output=raw_text,
             max_tokens=min(1024, model_cfg.max_output_tokens),
+            json_mode=model_cfg.supports_json_mode,
+            json_schema=json_schema,
         )
         repair_res = await executor.execute(
             provider=provider,
@@ -132,6 +202,7 @@ async def evaluate_pair_with_judge(
             item_id=item_id,
             model_cfg=model_cfg,
             prompt_version="repair_1.0",
+            schema_version=schema_tag,
             bypass_cache=bypass_cache,
         )
         repaired_parsed, _, _ = parse_judge_output(repair_res.response.text)
@@ -163,7 +234,7 @@ async def evaluate_pair_with_judge(
         )
 
     order_str = "".join(presentation_order)
-    db.save_judge_evaluation(
+    await db.a_save_judge_evaluation(
         run_id=run_id,
         item_id=item_id,
         judge_role=judge_role,
@@ -195,38 +266,47 @@ async def run_judge_batch(
     db: AuditDatabase,
     executor: ResilientExecutor,
     bypass_cache: bool = False,
+    max_concurrency: int = 4,
 ) -> int:
-    """Evaluate a batch of candidate pairs with resume support."""
+    """Evaluate a batch of candidate pairs with bounded concurrency and resume support."""
+    if max_concurrency <= 0:
+        raise ValueError("max_concurrency must be positive")
+
     order_str = "".join(presentation_order)
-    completed = db.get_completed_judge_items(
+    completed = await db.a_get_completed_judge_items(
         run_id=run_id,
         judge_role=judge_role,
         condition=condition,
         presentation_order=order_str,
     )
-    evaluated = 0
-    for pair in pairs:
-        if pair["item_id"] in completed:
-            continue
-        await evaluate_pair_with_judge(
-            run_id=run_id,
-            item_id=pair["item_id"],
-            question_text=pair["question"],
-            response_a=pair["response_a"],
-            response_b=pair["response_b"],
-            presentation_order=presentation_order,
-            judge_role=judge_role,
-            condition=condition,
-            prompt_template=prompt_template,
-            prompt_version=prompt_version,
-            model_cfg=model_cfg,
-            provider=provider,
-            db=db,
-            executor=executor,
-            bypass_cache=bypass_cache,
-        )
-        evaluated += 1
-    return evaluated
+    pending = [pair for pair in pairs if pair["item_id"] not in completed]
+    if not pending:
+        return 0
+
+    semaphore = asyncio.Semaphore(max_concurrency)
+
+    async def _run_one(pair: dict[str, str]) -> None:
+        async with semaphore:
+            await evaluate_pair_with_judge(
+                run_id=run_id,
+                item_id=pair["item_id"],
+                question_text=pair["question"],
+                response_a=pair["response_a"],
+                response_b=pair["response_b"],
+                presentation_order=presentation_order,
+                judge_role=judge_role,
+                condition=condition,
+                prompt_template=prompt_template,
+                prompt_version=prompt_version,
+                model_cfg=model_cfg,
+                provider=provider,
+                db=db,
+                executor=executor,
+                bypass_cache=bypass_cache,
+            )
+
+    await asyncio.gather(*(_run_one(pair) for pair in pending))
+    return len(pending)
 
 
 def summarize_judge_reliability(evaluations: Sequence[dict[str, Any]]) -> dict[str, Any]:
@@ -242,9 +322,7 @@ def summarize_judge_reliability(evaluations: Sequence[dict[str, Any]]) -> dict[s
             "label_distribution": {},
         }
 
-    first_pass = sum(
-        1 for e in evaluations if e["raw_json_valid"] and e["pydantic_valid"]
-    )
+    first_pass = sum(1 for e in evaluations if e["raw_json_valid"] and e["pydantic_valid"])
     repairs_attempted = sum(1 for e in evaluations if e["repair_attempted"])
     repairs_succeeded = sum(1 for e in evaluations if e["repair_succeeded"])
     contradictions = sum(
@@ -266,4 +344,3 @@ def summarize_judge_reliability(evaluations: Sequence[dict[str, Any]]) -> dict[s
         "contradiction_rate": contradictions / total,
         "label_distribution": dist,
     }
-

@@ -14,6 +14,8 @@ class GateConfig:
     min_first_pass_valid_rate: float = 0.85
     min_agreement: float | None = None
     max_reversal_rate: float | None = None
+    min_human_labels: int = 0
+    min_regrade_labels: int = 0
 
 
 @dataclass(frozen=True)
@@ -31,10 +33,38 @@ def evaluate_gate(
     first_pass_valid_rate: float,
     agreement: float | None = None,
     reversal_rate: float | None = None,
+    human_label_count: int | None = None,
+    regrade_count: int | None = None,
     config: GateConfig | None = None,
 ) -> GateResult:
     """Evaluate reliability/agreement metrics without forcing pass/fail on tiny samples."""
     cfg = config or GateConfig()
+    if cfg.min_human_labels > 0 and (
+        human_label_count is None or human_label_count < cfg.min_human_labels
+    ):
+        actual = 0 if human_label_count is None else human_label_count
+        return GateResult(
+            status="INCONCLUSIVE",
+            reasons=[
+                f"Blind human label count {actual} is below required "
+                f"min_human_labels={cfg.min_human_labels}"
+            ],
+            sample_count=sample_count,
+        )
+
+    if cfg.min_regrade_labels > 0 and (
+        regrade_count is None or regrade_count < cfg.min_regrade_labels
+    ):
+        actual_regrade = 0 if regrade_count is None else regrade_count
+        return GateResult(
+            status="INCONCLUSIVE",
+            reasons=[
+                f"Blind human regrade count {actual_regrade} is below required "
+                f"min_regrade_labels={cfg.min_regrade_labels}"
+            ],
+            sample_count=sample_count,
+        )
+
     if sample_count < cfg.min_samples:
         return GateResult(
             status="INCONCLUSIVE",
