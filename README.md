@@ -37,8 +37,10 @@ uv run judge-audit report --run-id demo_run
 
 ## Documentation
 
-- [Experimental Design](docs/EXPERIMENTAL_DESIGN.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Data Flow](docs/DATA_FLOW.md)
-- [Engineering Decisions](docs/ENGINEERING_DECISIONS.md)
-- [Interview Prep](docs/INTERVIEW_PREP.md)
+- [Workspace Routing](AGENTS.md)
+- [Docs Catalog](docs/CONTEXT.md)
+- [Experimental Design](docs/specs/EXPERIMENTAL_DESIGN.md)
+- [Architecture](docs/specs/ARCHITECTURE.md)
+- [Data Flow](docs/specs/DATA_FLOW.md)
+- [Engineering Decisions](docs/specs/ENGINEERING_DECISIONS.md)
+- [Interview Prep](docs/learning/INTERVIEW_PREP.md)

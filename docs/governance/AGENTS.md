@@ -2,9 +2,9 @@
 
 Before performing any project-related task, read these three files completely:
 
-1. `project_context.md` — Project specifications, objectives, architecture, research methodology and milestones.
-2. `ai_learning_rules.md` — Mandatory instructions governing teaching, implementation, code review and interview preparation.
-3. `learning_log.md` — Current learning progress, completed milestones, unresolved concepts and next tasks.
+1. [project_context.md](../specs/project_context.md) — Project specifications, objectives, architecture, research methodology and milestones.
+2. [ai_learning_rules.md](ai_learning_rules.md) — Mandatory instructions governing teaching, implementation, code review and interview preparation.
+3. [learning_log.md](../learning/learning_log.md) — Current learning progress, completed milestones, unresolved concepts and next tasks.
 
 ## Document Authority
 
