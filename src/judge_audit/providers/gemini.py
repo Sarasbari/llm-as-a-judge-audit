@@ -34,9 +34,7 @@ class GeminiProvider:
 
     def build_payload(self, request: ProviderRequest) -> dict[str, Any]:
         """Build Gemini generateContent JSON payload from normalized messages."""
-        system_parts = [
-            {"text": m.content} for m in request.messages if m.role == "system"
-        ]
+        system_parts = [{"text": m.content} for m in request.messages if m.role == "system"]
         contents = [
             {
                 "role": "model" if m.role == "assistant" else "user",
@@ -128,7 +126,8 @@ class GeminiProvider:
         return NormalizedResponse(
             text=text,
             provider=self.provider_name,
-            model_id=data.get("modelVersion", request.model_id),
+            model_id=request.model_id,
+            returned_model_version=data.get("modelVersion"),
             prompt_tokens=usage.get("promptTokenCount"),
             completion_tokens=usage.get("candidatesTokenCount"),
             latency_ms=latency_ms,
@@ -136,4 +135,3 @@ class GeminiProvider:
             finish_reason=first.get("finishReason"),
             raw_response=data,
         )
-

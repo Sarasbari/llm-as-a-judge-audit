@@ -13,6 +13,7 @@ from judge_audit.providers.base import (
 from judge_audit.providers.gemini import GeminiProvider
 from judge_audit.providers.groq import GroqProvider
 from judge_audit.providers.mock import MockProvider
+from judge_audit.providers.schema_adapter import provider_schema
 
 __all__ = [
     "GeminiProvider",
@@ -24,6 +25,7 @@ __all__ = [
     "ProviderError",
     "ProviderRequest",
     "build_provider",
+    "provider_schema",
 ]
 
 
@@ -54,4 +56,3 @@ def build_provider(
             client=client,
         )
     raise ConfigurationError(f"Unsupported provider type: '{provider_cfg.type}'")
-

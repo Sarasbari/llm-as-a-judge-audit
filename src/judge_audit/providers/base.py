@@ -35,6 +35,7 @@ class NormalizedResponse(BaseModel):
     text: str
     provider: str
     model_id: str
+    returned_model_version: str | None = None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     latency_ms: float = Field(ge=0.0)
@@ -86,4 +87,3 @@ class LLMProvider(Protocol):
     async def generate(self, request: ProviderRequest) -> NormalizedResponse:
         """Execute a single normalized generation request."""
         ...
-

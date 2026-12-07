@@ -1,5 +1,6 @@
 """Groq Chat Completions async provider adapter."""
 
+import re
 import time
 from typing import Any
 
@@ -53,6 +54,31 @@ class GroqProvider:
             payload["response_format"] = {"type": "json_object"}
         return payload
 
+    @staticmethod
+    def _retry_after_from_error_body(body: str) -> float | None:
+        """Extract Groq's documented retry delay in seconds from ms or s body hints."""
+        match = re.search(
+            r"try again in\s+([0-9]+(?:\.[0-9]+)?)\s*(ms|s)\b",
+            body,
+            re.IGNORECASE,
+        )
+        if not match:
+            return None
+        value = float(match.group(1))
+        unit = match.group(2).lower()
+        return value / 1000.0 if unit == "ms" else value
+
+    @staticmethod
+    def _is_daily_quota_exhausted(body: str) -> bool:
+        """Detect non-retryable daily quota errors (TPD / RPD) vs per-minute limits."""
+        return bool(
+            re.search(
+                r"\b(?:TPD|RPD)\b|tokens per day|requests per day",
+                body,
+                re.IGNORECASE,
+            )
+        )
+
     async def generate(self, request: ProviderRequest) -> NormalizedResponse:
         """Send a generation request to Groq and return a NormalizedResponse."""
         url = f"{self._base_url}/chat/completions"
@@ -86,12 +112,19 @@ class GroqProvider:
 
         latency_ms = (time.perf_counter() - start) * 1000.0
         if resp.status_code >= 400:
+            header_retry = parse_retry_after(resp.headers.get("Retry-After"))
+            retry_after = (
+                header_retry
+                if header_retry is not None
+                else self._retry_after_from_error_body(resp.text)
+            )
+            daily_exhausted = resp.status_code == 429 and self._is_daily_quota_exhausted(resp.text)
             raise ProviderError(
                 provider=self.provider_name,
                 status_code=resp.status_code,
                 message=f"HTTP {resp.status_code}: {resp.text[:300]}",
-                retryable=is_retryable_status(resp.status_code),
-                retry_after_seconds=parse_retry_after(resp.headers.get("Retry-After")),
+                retryable=(False if daily_exhausted else is_retryable_status(resp.status_code)),
+                retry_after_seconds=retry_after,
             )
 
         data = resp.json()
@@ -111,7 +144,8 @@ class GroqProvider:
         return NormalizedResponse(
             text=text,
             provider=self.provider_name,
-            model_id=data.get("model", request.model_id),
+            model_id=request.model_id,
+            returned_model_version=data.get("model"),
             prompt_tokens=usage.get("prompt_tokens"),
             completion_tokens=usage.get("completion_tokens"),
             latency_ms=latency_ms,
@@ -119,4 +153,3 @@ class GroqProvider:
             finish_reason=first.get("finish_reason"),
             raw_response=data,
         )
-

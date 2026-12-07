@@ -12,8 +12,12 @@ models:
     max_output_tokens: 4096
     rpm_limit: 30
     tpm_limit: 8000
+    # Free-tier estimate only. This project must not run against a billable Groq account.
     input_cost_per_1m_usd: 0.0
     output_cost_per_1m_usd: 0.0
+    pricing_tier: free
+    pricing_source: https://groq.com/pricing/
+    strict_model_version: true
     verified_at: "2026-12-03"
     docs_url: https://console.groq.com/docs/structured-outputs
 
@@ -23,27 +27,38 @@ models:
     model_family: qwen
     supports_json_mode: true
     supports_strict_schema: true
-    max_output_tokens: 4096
+    max_output_tokens: 600
     rpm_limit: 30
     tpm_limit: 6000
+    otpm_limit: 950
+    max_concurrency: 1
+    # Free-tier estimate only. This project must not run against a billable Groq account.
     input_cost_per_1m_usd: 0.0
     output_cost_per_1m_usd: 0.0
+    pricing_tier: free
+    pricing_source: https://groq.com/pricing/
+    strict_model_version: true
     verified_at: "2026-12-03"
     docs_url: https://console.groq.com/docs/structured-outputs
 
-  gemini_2_5_flash:
+  gemini_3_5_flash_lite:
     provider: gemini
-    model_id: gemini-2.5-flash
+    model_id: gemini-3.5-flash-lite
     model_family: gemini
     supports_json_mode: true
     supports_strict_schema: true
     max_output_tokens: 8192
     rpm_limit: 15
     tpm_limit: 250000
+    # Gemini Developer API Free tier: free input and output tokens within quota.
+    # Do not use a paid-tier key/account for this project.
     input_cost_per_1m_usd: 0.0
     output_cost_per_1m_usd: 0.0
-    verified_at: "2026-12-03"
-    docs_url: https://ai.google.dev/gemini-api/docs/structured-output
+    pricing_tier: free
+    pricing_source: https://ai.google.dev/gemini-api/docs/pricing
+    strict_model_version: true
+    verified_at: "2026-12-07"
+    docs_url: https://ai.google.dev/gemini-api/docs/pricing
 
   mock_model_a:
     provider: mock
@@ -56,6 +71,7 @@ models:
     tpm_limit: 1000000
     input_cost_per_1m_usd: 0.0
     output_cost_per_1m_usd: 0.0
+    pricing_tier: local
     verified_at: "2026-12-03"
     docs_url: local://mock
 
@@ -64,5 +80,5 @@ roles:
   generator_b: groq_qwen3_27b
   judge_a: groq_gpt_oss_120b
   judge_b: groq_qwen3_27b
-  judge_c: gemini_2_5_flash
+  judge_c: gemini_3_5_flash_lite
 

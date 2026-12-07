@@ -37,8 +37,14 @@ class ModelConfig(BaseModel):
     max_output_tokens: int = Field(default=2048, gt=0)
     rpm_limit: int = Field(default=30, gt=0)
     tpm_limit: int = Field(default=10000, gt=0)
-    input_cost_per_1m_usd: float = Field(default=0.0, ge=0.0)
-    output_cost_per_1m_usd: float = Field(default=0.0, ge=0.0)
+    otpm_limit: int | None = Field(default=None, gt=0)
+    max_concurrency: int = Field(default=4, gt=0)
+    input_cost_per_1m_usd: float | None = Field(default=None, ge=0.0)
+    output_cost_per_1m_usd: float | None = Field(default=None, ge=0.0)
+    pricing_tier: str = "unknown"
+    pricing_source: str | None = None
+    allowed_model_versions: list[str] = Field(default_factory=list)
+    strict_model_version: bool = False
     verified_at: str
     docs_url: str
 
@@ -112,13 +118,9 @@ def load_app_config(providers_path: Path, models_path: Path) -> AppConfig:
     raw_models = yaml.safe_load(models_path.read_text(encoding="utf-8")) or {}
 
     providers = {
-        k: ProviderConfig.model_validate(v)
-        for k, v in raw_providers.get("providers", {}).items()
+        k: ProviderConfig.model_validate(v) for k, v in raw_providers.get("providers", {}).items()
     }
-    models = {
-        k: ModelConfig.model_validate(v)
-        for k, v in raw_models.get("models", {}).items()
-    }
+    models = {k: ModelConfig.model_validate(v) for k, v in raw_models.get("models", {}).items()}
     roles: dict[str, str] = raw_models.get("roles", {})
 
     cfg = AppConfig(providers=providers, models=models, roles=roles)
@@ -128,4 +130,3 @@ def load_app_config(providers_path: Path, models_path: Path) -> AppConfig:
         cfg.get_role_model(role)
 
     return cfg
-
