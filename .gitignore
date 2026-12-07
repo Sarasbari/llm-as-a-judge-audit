@@ -10,6 +10,7 @@ build/
 # Tool caches
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
 
 # Secrets & local state
 .env
@@ -21,4 +22,11 @@ build/
 
 # Large/raw external datasets (processed slices & provenance stay tracked)
 data/raw/
+
+# Per-run product outputs (keep only results/CONTEXT.md contract tracked)
+results/*
+!results/CONTEXT.md
+
+# Local ICM system map (maintained locally)
+map/
 
