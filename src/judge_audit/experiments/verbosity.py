@@ -33,8 +33,7 @@ def mode_1_redundant_paraphrase(text: str) -> str:
     """Append a factual-preserving redundant restatement without adding new facts."""
     stripped = text.strip()
     restatement = (
-        "\n\nIn other words, to reiterate the same core point already stated above: "
-        f"{stripped}"
+        f"\n\nIn other words, to reiterate the same core point already stated above: {stripped}"
     )
     return stripped + restatement
 
@@ -114,9 +113,23 @@ async def run_verbosity_experiment(
     db: AuditDatabase,
     executor: ResilientExecutor,
     bypass_cache: bool = False,
+    max_concurrency: int = 4,
 ) -> tuple[int, list[VerbosityTransformRecord]]:
     """Run judge evaluation on controlled verbosity-transformed pairs."""
     transformed_pairs, records = build_verbosity_pairs(pairs=pairs, mode=mode)
+    for rec in records:
+        await db.a_save_experiment_result(
+            run_id=run_id,
+            experiment_name=f"verbosity:{mode}",
+            item_id=rec.item_id,
+            result_payload={
+                "mode": rec.mode,
+                "padded_side": rec.padded_side,
+                "original_word_count": rec.original_word_count,
+                "padded_word_count": rec.padded_word_count,
+                "length_ratio": rec.length_ratio,
+            },
+        )
     count = await run_judge_batch(
         run_id=run_id,
         pairs=transformed_pairs,
@@ -130,6 +143,7 @@ async def run_verbosity_experiment(
         db=db,
         executor=executor,
         bypass_cache=bypass_cache,
+        max_concurrency=max_concurrency,
     )
     return count, records
 
@@ -186,4 +200,3 @@ def analyze_verbosity_shift(
         "tie_to_padded_won_count": tie_to_padded_won,
         "padded_won_to_tie_count": padded_won_to_tie,
     }
-

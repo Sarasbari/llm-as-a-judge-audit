@@ -24,6 +24,7 @@ async def run_repeatability_experiment(
     db: AuditDatabase,
     executor: ResilientExecutor,
     repeats: int = 3,
+    max_concurrency: int = 4,
 ) -> list[int]:
     """Run repeated independent judge evaluations with cache bypass strictly enforced."""
     counts: list[int] = []
@@ -41,6 +42,7 @@ async def run_repeatability_experiment(
             db=db,
             executor=executor,
             bypass_cache=True,  # Mandatory: cache hits must never fake repeatability
+            max_concurrency=max_concurrency,
         )
         counts.append(count)
     return counts
@@ -58,9 +60,7 @@ def analyze_repeatability(
             by_item[ev["item_id"]].append(ev)
 
     complete_items = {
-        item_id: rows
-        for item_id, rows in by_item.items()
-        if len(rows) >= expected_repeats
+        item_id: rows for item_id, rows in by_item.items() if len(rows) >= expected_repeats
     }
     if not complete_items:
         return {
@@ -78,11 +78,7 @@ def analyze_repeatability(
         if all(v is not None for v in verdicts) and len(set(verdicts)) == 1:
             consistent_items += 1
 
-        corr_a_scores = [
-            r["scores"]["A"]["correctness"]
-            for r in rows
-            if r["scores"] is not None
-        ]
+        corr_a_scores = [r["scores"]["A"]["correctness"] for r in rows if r["scores"] is not None]
         if len(corr_a_scores) >= 2:
             variances.append(float(pvariance(corr_a_scores)))
 
@@ -92,4 +88,3 @@ def analyze_repeatability(
         "mean_correctness_variance": sum(variances) / len(variances) if variances else 0.0,
         "reliability": summarize_judge_reliability(evals),
     }
-

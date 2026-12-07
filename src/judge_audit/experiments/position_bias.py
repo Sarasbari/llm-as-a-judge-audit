@@ -23,6 +23,7 @@ async def run_position_bias_experiment(
     db: AuditDatabase,
     executor: ResilientExecutor,
     bypass_cache: bool = False,
+    max_concurrency: int = 4,
 ) -> tuple[int, int]:
     """Evaluate pairs in both A|B and B|A presentation orders."""
     count_ab = await run_judge_batch(
@@ -38,6 +39,7 @@ async def run_position_bias_experiment(
         db=db,
         executor=executor,
         bypass_cache=bypass_cache,
+        max_concurrency=max_concurrency,
     )
     count_ba = await run_judge_batch(
         run_id=run_id,
@@ -52,6 +54,7 @@ async def run_position_bias_experiment(
         db=db,
         executor=executor,
         bypass_cache=bypass_cache,
+        max_concurrency=max_concurrency,
     )
     return count_ab, count_ba
 
@@ -172,15 +175,13 @@ def analyze_position_bias(
         if labeled_ids:
             resolved_ids = [i for i in labeled_ids if strict_outcomes[i] != "UNRESOLVED"]
             result["strict_resolved_agreement"] = (
-                sum(strict_outcomes[i] == human_labels[i] for i in resolved_ids)
-                / len(resolved_ids)
+                sum(strict_outcomes[i] == human_labels[i] for i in resolved_ids) / len(resolved_ids)
                 if resolved_ids
                 else 0.0
             )
-            result["strict_end_to_end_agreement"] = (
-                sum(strict_outcomes[i] == human_labels[i] for i in labeled_ids)
-                / len(labeled_ids)
-            )
+            result["strict_end_to_end_agreement"] = sum(
+                strict_outcomes[i] == human_labels[i] for i in labeled_ids
+            ) / len(labeled_ids)
             agg_labeled = [i for i in labeled_ids if i in agg_outcomes]
             result["score_aggregated_agreement"] = (
                 sum(agg_outcomes[i] == human_labels[i] for i in agg_labeled) / len(agg_labeled)
@@ -189,4 +190,3 @@ def analyze_position_bias(
             )
 
     return result
-

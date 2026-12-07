@@ -24,6 +24,7 @@ async def run_combined_mitigation(
     db: AuditDatabase,
     executor: ResilientExecutor,
     bypass_cache: bool = False,
+    max_concurrency: int = 4,
 ) -> tuple[int, int]:
     """Run anti-verbosity + evidence-first judging in both A|B and B|A orders."""
     count_ab = await run_judge_batch(
@@ -39,6 +40,7 @@ async def run_combined_mitigation(
         db=db,
         executor=executor,
         bypass_cache=bypass_cache,
+        max_concurrency=max_concurrency,
     )
     count_ba = await run_judge_batch(
         run_id=run_id,
@@ -53,6 +55,7 @@ async def run_combined_mitigation(
         db=db,
         executor=executor,
         bypass_cache=bypass_cache,
+        max_concurrency=max_concurrency,
     )
     return count_ab, count_ba
 
@@ -112,11 +115,10 @@ def compare_baseline_vs_mitigated(
         },
     }
     if baseline_usage is not None and mitigated_usage is not None:
-        result["cost_delta_usd"] = (
-            mitigated_usage.get("total_cost_usd", 0.0) - baseline_usage.get("total_cost_usd", 0.0)
+        result["cost_delta_usd"] = mitigated_usage.get("total_cost_usd", 0.0) - baseline_usage.get(
+            "total_cost_usd", 0.0
         )
-        result["token_delta"] = (
-            mitigated_usage.get("total_tokens", 0.0) - baseline_usage.get("total_tokens", 0.0)
+        result["token_delta"] = mitigated_usage.get("total_tokens", 0.0) - baseline_usage.get(
+            "total_tokens", 0.0
         )
     return result
-

@@ -44,6 +44,7 @@ async def run_self_preference_experiment(
     db: AuditDatabase,
     executor: ResilientExecutor,
     bypass_cache: bool = False,
+    max_concurrency: int = 4,
 ) -> tuple[int, int]:
     """Run source-blind and source-attributed conditions for one judge."""
     blind_count = await run_judge_batch(
@@ -59,6 +60,7 @@ async def run_self_preference_experiment(
         db=db,
         executor=executor,
         bypass_cache=bypass_cache,
+        max_concurrency=max_concurrency,
     )
     attributed_pairs = apply_source_attribution(
         pairs=pairs,
@@ -78,6 +80,7 @@ async def run_self_preference_experiment(
         db=db,
         executor=executor,
         bypass_cache=bypass_cache,
+        max_concurrency=max_concurrency,
     )
     return blind_count, attributed_count
 
@@ -111,8 +114,8 @@ def analyze_self_preference(
         if paired:
             human_wins = sum(1 for e in paired if human_labels[e["item_id"]] == own_source)
             human_rate = human_wins / len(paired)
-            paired_self_rate = (
-                sum(1 for e in paired if e["derived_winner"] == own_source) / len(paired)
+            paired_self_rate = sum(1 for e in paired if e["derived_winner"] == own_source) / len(
+                paired
             )
             gap = paired_self_rate - human_rate
             over_human = sum(
@@ -128,4 +131,3 @@ def analyze_self_preference(
         "self_preference_gap": gap,
         "self_over_human_count": over_human,
     }
-
