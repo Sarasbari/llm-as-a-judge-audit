@@ -1,0 +1,29 @@
+{
+  "dataset_id": "track_a_custom_technical_benchmark",
+  "schema_version": "1.0",
+  "dataset_path": "data/processed/track_a_questions.jsonl",
+  "sha256": "eb09968671ee28dbd1747bd69874945c894676113ebe585cd4a7acff5e047425",
+  "total_questions": 100,
+  "category_counts": {
+    "python_debugging": 25,
+    "async_http_apis": 25,
+    "backend_architecture": 25,
+    "rag_semantic_caching": 25
+  },
+  "provenance_breakdown": {
+    "custom_authored_seed": 8,
+    "custom_authored_v1": 92
+  },
+  "sampling_seed": 42,
+  "human_annotation_status": {
+    "primary_target": 100,
+    "primary_completed": 0,
+    "regrade_target": 25,
+    "regrade_completed": 0,
+    "blind_key_storage": "results/judge_audit.db#human_annotations(presentation_order_json,identity_mapping_json)",
+    "regrade_linkage": "human_annotations.item_id + is_regrade=1",
+    "label_timestamps_utc": []
+  },
+  "created_at_utc": "2026-12-07T05:30:00+00:00"
+}
+
