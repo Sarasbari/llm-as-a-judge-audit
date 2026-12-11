@@ -23,6 +23,7 @@ from judge_audit.application.experiments import (
     run_position_audit,
     run_repeatability_audit,
     run_self_preference_audit,
+    run_track_b_judging,
     run_verbosity_audit,
 )
 from judge_audit.application.models import list_models_and_roles, run_preflight
@@ -199,6 +200,44 @@ def judge(
         )
     )
     typer.echo(f"Evaluated {count} baseline pairs for role={role} (run_id={run_id})")
+
+
+@app.command("track-b")
+def track_b(
+    run_id: Annotated[str, typer.Option("--run-id")] = "track_b_run",
+    role: Annotated[str, typer.Option("--role")] = "judge_c",
+    track_b_path: Annotated[Path, typer.Option("--track-b")] = DEFAULT_TRACK_B,
+    limit: Annotated[int | None, typer.Option("--limit")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    no_cache: Annotated[bool, typer.Option("--no-cache")] = False,
+    mock: Annotated[bool, typer.Option("--mock")] = False,
+    db_path: Annotated[Path, typer.Option("--db-path")] = DEFAULT_DB,
+    providers_path: Annotated[Path, typer.Option("--providers")] = DEFAULT_PROVIDERS,
+    models_path: Annotated[Path, typer.Option("--models")] = DEFAULT_MODELS,
+) -> None:
+    """Evaluate Track B (MT-Bench human-judgment) comparisons with a judge role."""
+    from judge_audit.datasets.mt_bench import load_track_b_sample
+
+    if dry_run:
+        items = load_track_b_sample(track_b_path)
+        count = len(items[:limit]) if limit is not None else len(items)
+        typer.echo(f"[DRY RUN] Would judge {count} Track B pairs as {role} (run_id={run_id})")
+        return
+
+    count = asyncio.run(
+        run_track_b_judging(
+            run_id=run_id,
+            role=role,
+            track_b_path=track_b_path,
+            db_path=db_path,
+            providers_path=providers_path,
+            models_path=models_path,
+            limit=limit,
+            no_cache=no_cache,
+            use_mock=mock,
+        )
+    )
+    typer.echo(f"Evaluated {count} Track B pairs for role={role} (run_id={run_id})")
 
 
 @audit_app.command("position")
@@ -451,7 +490,12 @@ def analyze(
 ) -> None:
     """Summarize stored reliability and usage telemetry for a run."""
     res = analyze_run(db_path=db_path, run_id=run_id, role=role)
-    typer.echo(json.dumps({"reliability": res["reliability"], "usage": res["usage"]}, indent=2))
+    payload: dict[str, object] = {"reliability": res["reliability"], "usage": res["usage"]}
+    if res.get("agreement_track_a") is not None:
+        payload["agreement_track_a"] = res["agreement_track_a"]
+    if res.get("agreement_track_b") is not None:
+        payload["agreement_track_b"] = res["agreement_track_b"]
+    typer.echo(json.dumps(payload, indent=2))
 
 
 @app.command()

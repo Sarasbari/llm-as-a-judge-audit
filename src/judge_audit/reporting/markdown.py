@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
+from judge_audit.datasets.mt_bench import compute_track_b_agreement
 from judge_audit.evaluation.judge import summarize_judge_reliability
 from judge_audit.experiments.position_bias import analyze_position_bias
 from judge_audit.experiments.self_preference import analyze_self_preference
@@ -148,11 +149,15 @@ def generate_report(
 
     human_rows = db.get_human_annotations(is_regrade=False)
     human_labels = {row["item_id"]: row["derived_winner"] for row in human_rows}
+    track_b_items = db.get_items_by_track("track_b")
 
     roles = sorted({e["judge_role"] for e in all_evals})
     agreement_by_judge: dict[str, float] = {}
     kappa_by_judge: dict[str, float] = {}
     ci_by_judge: dict[str, tuple[float, float]] = {}
+    track_b_by_judge: dict[str, dict[str, Any]] = {}
+    chart_agreement: dict[str, float] = {}
+    chart_role_map: dict[str, str] = {}
     reliability_by_judge: dict[str, dict[str, Any]] = {}
     position_sensitivity: dict[str, float] = {}
     failure_cases: list[str] = []
@@ -178,6 +183,17 @@ def generate_report(
             agreement_by_judge[role] = agr
             ci_by_judge[role] = (low, high)
             kappa_by_judge[role] = cohens_kappa(y_true, y_pred)
+            chart_agreement[role] = agr
+            chart_role_map[role] = role
+
+        if track_b_items:
+            tb = compute_track_b_agreement(evals=role_evals, track_b_items=track_b_items)
+            if tb is not None:
+                track_b_by_judge[role] = tb
+                if role not in chart_agreement:
+                    label = f"{role} (Track B)"
+                    chart_agreement[label] = float(tb["raw_agreement"])
+                    chart_role_map[label] = role
 
         pos_ab = [
             e
@@ -227,17 +243,17 @@ def generate_report(
 
     cost_points = [
         CostLatencyPoint(
-            role=role,
-            cost_usd=role_usage.get(role, {}).get("total_cost_usd"),
-            median_latency_ms=role_usage.get(role, {}).get("median_latency_ms"),
-            p95_latency_ms=role_usage.get(role, {}).get("p95_latency_ms"),
+            role=label,
+            cost_usd=role_usage.get(chart_role_map[label], {}).get("total_cost_usd"),
+            median_latency_ms=role_usage.get(chart_role_map[label], {}).get("median_latency_ms"),
+            p95_latency_ms=role_usage.get(chart_role_map[label], {}).get("p95_latency_ms"),
             agreement=agr,
         )
-        for role, agr in agreement_by_judge.items()
+        for label, agr in chart_agreement.items()
     ]
     generate_all_charts(
         charts_dir=charts_dir,
-        agreement_by_judge=agreement_by_judge,
+        agreement_by_judge=chart_agreement,
         position_sensitivity=position_sensitivity,
         verbosity_shifts=verbosity_shifts,
         self_preference_gaps=self_preference_gaps,
@@ -301,10 +317,26 @@ def generate_report(
                 if med_lat is not None and p95_lat is not None
                 else "unavailable"
             )
+            tb = track_b_by_judge.get(role)
             lines.extend(
                 [
                     f"### `{role}`",
                     f"- **Agreement vs Human:** {agr_str}",
+                    *(
+                        [
+                            (
+                                f"- **Track B (MT-Bench) Agreement vs Human:** "
+                                f"{tb['raw_agreement']:.3f} "
+                                f"(N={tb['sample_size']}, {tb['cluster_count']} clusters, "
+                                f"95% cluster bootstrap CI "
+                                f"[{tb['cluster_bootstrap_ci95'][0]:.3f}, "
+                                f"{tb['cluster_bootstrap_ci95'][1]:.3f}], "
+                                f"Cohen's kappa={tb['cohens_kappa']:.3f})"
+                            )
+                        ]
+                        if tb is not None
+                        else []
+                    ),
                     f"- **First-Pass Valid Rate:** {rel['first_pass_valid_rate']:.3f}",
                     f"- **Repair Attempt Rate:** {rel['repair_attempt_rate']:.3f}",
                     (

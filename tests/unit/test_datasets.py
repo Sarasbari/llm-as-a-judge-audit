@@ -7,9 +7,11 @@ import pytest
 from pydantic import ValidationError
 
 from judge_audit.datasets.mt_bench import (
+    compute_track_b_agreement,
     load_track_b_sample,
     normalize_mt_bench_row,
     stratified_sample_comparisons,
+    track_b_to_judge_pair,
 )
 from judge_audit.datasets.track_a import (
     load_track_a_questions,
@@ -155,3 +157,46 @@ def test_load_track_b_sample_rejects_duplicate_ids(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="Duplicate comparison_id"):
         load_track_b_sample(jsonl)
+
+
+def test_track_b_pair_projection_strips_labels_and_computes_cluster_ci() -> None:
+    item_t1 = normalize_mt_bench_row(
+        _make_mt_bench_raw(question_id=10, turn=1, winner="model_a"),
+        row_index=0,
+        dataset_revision="rev1",
+    )
+    item_t2 = normalize_mt_bench_row(
+        _make_mt_bench_raw(question_id=10, turn=2, winner="model_b"),
+        row_index=1,
+        dataset_revision="rev1",
+    )
+
+    pair_t1 = track_b_to_judge_pair(item_t1)
+    pair_t2 = track_b_to_judge_pair(item_t2)
+    assert set(pair_t1.keys()) == {"item_id", "question", "response_a", "response_b"}
+    assert "Turn 2:" not in pair_t1["question"]
+    assert "Turn 2:" in pair_t2["question"]
+    assert "[Turn 2]" in pair_t2["response_a"]
+
+    items_map = {
+        item_t1.comparison_id: item_t1.model_dump(mode="json"),
+        item_t2.comparison_id: item_t2.model_dump(mode="json"),
+    }
+    evals = [
+        {
+            "item_id": item_t1.comparison_id,
+            "condition": "track_b_baseline",
+            "derived_winner": "A",
+        },
+        {
+            "item_id": item_t2.comparison_id,
+            "condition": "track_b_baseline",
+            "derived_winner": "B",
+        },
+    ]
+    summary = compute_track_b_agreement(evals=evals, track_b_items=items_map, n_resamples=50)
+    assert summary is not None
+    assert summary["sample_size"] == 2
+    assert summary["cluster_count"] == 1
+    assert summary["raw_agreement"] == 1.0
+    assert summary["cluster_bootstrap_ci95"] == [1.0, 1.0]

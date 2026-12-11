@@ -5,6 +5,7 @@ from typing import Any
 
 from judge_audit.application.runtime import build_executor, ensure_run, resolve_role_provider
 from judge_audit.config import load_app_config
+from judge_audit.datasets.mt_bench import load_track_b_sample, track_b_to_judge_pair
 from judge_audit.datasets.track_a import load_track_a_questions, to_blind_question
 from judge_audit.evaluation.generator import generate_candidates_for_run
 from judge_audit.evaluation.judge import load_prompt_template, run_judge_batch
@@ -450,3 +451,52 @@ async def run_mitigation_audit(
         "total_compared": comparison.get("total_compared", 0),
         "comparison": comparison,
     }
+
+
+async def run_track_b_judging(
+    *,
+    run_id: str,
+    role: str,
+    track_b_path: Path,
+    db_path: Path,
+    providers_path: Path,
+    models_path: Path,
+    limit: int | None = None,
+    no_cache: bool = False,
+    use_mock: bool = False,
+) -> int:
+    """Evaluate Track B (MT-Bench) comparisons under the baseline prompt."""
+    cfg = load_app_config(providers_path, models_path)
+    items = load_track_b_sample(track_b_path)
+    if limit is not None:
+        items = items[:limit]
+
+    db = AuditDatabase(db_path)
+    ensure_run(db, run_id, "track_b", cfg)
+    for item in items:
+        await db.a_upsert_item(
+            item_id=item.comparison_id,
+            track="track_b",
+            payload=item.model_dump(mode="json"),
+        )
+
+    pairs = [track_b_to_judge_pair(item) for item in items]
+    model_cfg, provider = resolve_role_provider(cfg, role, use_mock, judge_mode=True)
+    executor = build_executor(db, model_cfg, use_mock=use_mock)
+    template = load_prompt_template(Path("prompts/judge_baseline.txt"))
+
+    return await run_judge_batch(
+        run_id=run_id,
+        pairs=pairs,
+        presentation_order=("A", "B"),
+        judge_role=role,
+        condition="track_b_baseline",
+        prompt_template=template,
+        prompt_version="baseline_1.0",
+        model_cfg=model_cfg,
+        provider=provider,
+        db=db,
+        executor=executor,
+        bypass_cache=no_cache,
+        max_concurrency=model_cfg.max_concurrency,
+    )

@@ -194,3 +194,46 @@ def test_cli_ablations_mitigation_preflight_and_scientific_gate(tmp_path: Path) 
     res_pre = runner.invoke(app, ["models", "preflight", "--mock", "--role", "judge_c"])
     assert res_pre.exit_code == 0
     assert '"schema_ok": true' in res_pre.stdout
+
+
+def test_cli_track_b_mock_workflow_and_report(tmp_path: Path) -> None:
+    db_path = tmp_path / "track_b_cli.db"
+    out_dir = tmp_path / "out"
+    assert runner.invoke(app, ["init", "--db-path", str(db_path)]).exit_code == 0
+
+    res_tb = runner.invoke(
+        app,
+        [
+            "track-b",
+            "--mock",
+            "--limit",
+            "4",
+            "--run-id",
+            "tb_mock",
+            "--db-path",
+            str(db_path),
+        ],
+    )
+    assert res_tb.exit_code == 0, res_tb.output
+    assert "Evaluated 4 Track B pairs" in res_tb.stdout
+
+    res_an = runner.invoke(app, ["analyze", "--run-id", "tb_mock", "--db-path", str(db_path)])
+    assert res_an.exit_code == 0
+    assert "agreement_track_b" in res_an.stdout
+    assert "cluster_bootstrap_ci95" in res_an.stdout
+
+    res_rep = runner.invoke(
+        app,
+        [
+            "report",
+            "--run-id",
+            "tb_mock",
+            "--output-dir",
+            str(out_dir),
+            "--db-path",
+            str(db_path),
+        ],
+    )
+    assert res_rep.exit_code == 0
+    report_text = (out_dir / "RESULTS.md").read_text(encoding="utf-8")
+    assert "Track B (MT-Bench) Agreement vs Human" in report_text

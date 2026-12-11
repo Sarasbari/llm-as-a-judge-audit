@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Any
 
+from judge_audit.datasets.mt_bench import compute_track_b_agreement
 from judge_audit.evaluation.gate import GateConfig, GateResult, evaluate_gate
 from judge_audit.evaluation.judge import summarize_judge_reliability
 from judge_audit.infrastructure.db import AuditDatabase
@@ -46,6 +47,13 @@ def analyze_run(
             "cohens_kappa": cohens_kappa(y_true, y_pred),
         }
 
+    track_b_items = db.get_items_by_track("track_b")
+    track_b_summary = (
+        compute_track_b_agreement(evals=evals, track_b_items=track_b_items)
+        if track_b_items
+        else None
+    )
+
     return {
         "run_id": run_id,
         "role": role,
@@ -53,6 +61,7 @@ def analyze_run(
         "usage": usage,
         "role_usage": role_usage,
         "agreement_track_a": agreement_summary,
+        "agreement_track_b": track_b_summary,
     }
 
 

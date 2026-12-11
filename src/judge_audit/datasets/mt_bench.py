@@ -3,12 +3,15 @@
 import json
 import random
 from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
 
+from judge_audit.evaluation.rubric import Winner
+from judge_audit.metrics.stats import cluster_bootstrap_ci, cohens_kappa
 from judge_audit.schemas import ChatMessage, TrackBComparison, TrackBWinner
 
 MT_BENCH_DATASET_ID = "lmsys/mt_bench_human_judgments"
@@ -194,3 +197,83 @@ def import_mt_bench_human_judgments(
     provenance_path.parent.mkdir(parents=True, exist_ok=True)
     provenance_path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     return provenance
+
+
+def track_b_winner_to_canonical(winner: TrackBWinner | str) -> Winner:
+    """Map MT-Bench winner ('model_a'|'model_b'|'tie') to canonical ('A'|'B'|'TIE')."""
+    normalized = TrackBWinner(str(winner))
+    if normalized == TrackBWinner.MODEL_A:
+        return "A"
+    if normalized == TrackBWinner.MODEL_B:
+        return "B"
+    return "TIE"
+
+
+def track_b_to_judge_pair(item: TrackBComparison) -> dict[str, str]:
+    """Project a TrackBComparison to a blind judge pair without leaking model/human labels."""
+    if item.turn == 1:
+        question_text = item.conversation_a[0].content
+        resp_a = item.conversation_a[1].content
+        resp_b = item.conversation_b[1].content
+    else:
+        q_t1 = item.conversation_a[0].content
+        q_t2 = item.conversation_a[2].content if len(item.conversation_a) > 2 else ""
+        question_text = f"Turn 1: {q_t1}\n\nTurn 2: {q_t2}"
+        a_t1 = item.conversation_a[1].content
+        a_t2 = item.conversation_a[3].content if len(item.conversation_a) > 3 else ""
+        b_t1 = item.conversation_b[1].content
+        b_t2 = item.conversation_b[3].content if len(item.conversation_b) > 3 else ""
+        resp_a = f"[Turn 1]\n{a_t1}\n\n[Turn 2]\n{a_t2}"
+        resp_b = f"[Turn 1]\n{b_t1}\n\n[Turn 2]\n{b_t2}"
+
+    return {
+        "item_id": item.comparison_id,
+        "question": question_text,
+        "response_a": resp_a,
+        "response_b": resp_b,
+    }
+
+
+def compute_track_b_agreement(
+    *,
+    evals: Sequence[Mapping[str, Any]],
+    track_b_items: Mapping[str, Mapping[str, Any]],
+    n_resamples: int = 1000,
+    seed: int = 42,
+) -> dict[str, Any] | None:
+    """Compute Track B human-judge agreement and question-level cluster bootstrap 95% CI."""
+    paired_rows: list[tuple[int, str, str]] = []
+    for ev in evals:
+        if ev.get("condition") != "track_b_baseline" or ev.get("derived_winner") is None:
+            continue
+        item_id = str(ev["item_id"])
+        meta = track_b_items.get(item_id)
+        if not meta or "winner" not in meta or "question_id" not in meta:
+            continue
+        human_winner = track_b_winner_to_canonical(str(meta["winner"]))
+        judge_winner = str(ev["derived_winner"])
+        paired_rows.append((int(meta["question_id"]), human_winner, judge_winner))
+
+    if not paired_rows:
+        return None
+
+    y_true = [row[1] for row in paired_rows]
+    y_pred = [row[2] for row in paired_rows]
+    grouped: dict[int, list[tuple[str, str]]] = defaultdict(list)
+    for qid, yt, yp in paired_rows:
+        grouped[qid].append((yt, yp))
+
+    clusters = [grouped[qid] for qid in sorted(grouped)]
+    observed_agr, ci_low, ci_high = cluster_bootstrap_ci(
+        clusters,
+        lambda pairs_in_boot: sum(t == p for t, p in pairs_in_boot) / len(pairs_in_boot),
+        n_resamples=n_resamples,
+        seed=seed,
+    )
+    return {
+        "sample_size": len(paired_rows),
+        "cluster_count": len(clusters),
+        "raw_agreement": observed_agr,
+        "cluster_bootstrap_ci95": [ci_low, ci_high],
+        "cohens_kappa": cohens_kappa(y_true, y_pred),
+    }

@@ -320,6 +320,15 @@ class AuditDatabase:
         """Async wrapper around upsert_item using a worker thread."""
         await asyncio.to_thread(self.upsert_item, item_id=item_id, track=track, payload=payload)
 
+    def get_items_by_track(self, track: str) -> dict[str, dict[str, Any]]:
+        """Return stored item payloads keyed by item_id for a single dataset track."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT item_id, payload_json FROM items WHERE track = ?",
+                (track,),
+            ).fetchall()
+        return {str(row["item_id"]): json.loads(row["payload_json"]) for row in rows}
+
     def save_candidate_response(
         self,
         *,
