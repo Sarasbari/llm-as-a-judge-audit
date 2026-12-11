@@ -52,6 +52,12 @@ class GroqProvider:
             }
         elif request.json_mode:
             payload["response_format"] = {"type": "json_object"}
+        # Disable Qwen3 thinking tokens during structured JSON output so max_tokens is not
+        # exhausted before the JSON document is emitted.
+        if request.model_id.startswith("qwen/") and (
+            request.json_schema is not None or request.json_mode
+        ):
+            payload["reasoning_effort"] = "none"
         return payload
 
     @staticmethod

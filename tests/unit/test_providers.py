@@ -417,3 +417,28 @@ def test_groq_retry_after_ms_s_header_and_daily_quota_fail_fast() -> None:
                 assert exc_daily.value.retryable is False
 
     asyncio.run(run())
+
+
+def test_groq_qwen_structured_output_disables_reasoning() -> None:
+    prov = GroqProvider(api_key="test-key")
+    qwen_json_req = ProviderRequest(
+        model_id="qwen/qwen3.8-27b",
+        messages=[Message(role="user", content="Evaluate")],
+        json_mode=True,
+        json_schema={"type": "object", "properties": {}, "additionalProperties": False},
+    )
+    qwen_text_req = ProviderRequest(
+        model_id="qwen/qwen3.8-27b",
+        messages=[Message(role="user", content="Answer")],
+        json_mode=False,
+    )
+    gpt_oss_req = ProviderRequest(
+        model_id="openai/gpt-oss-120b",
+        messages=[Message(role="user", content="Evaluate")],
+        json_mode=True,
+        json_schema={"type": "object", "properties": {}, "additionalProperties": False},
+    )
+
+    assert prov.build_payload(qwen_json_req)["reasoning_effort"] == "none"
+    assert "reasoning_effort" not in prov.build_payload(qwen_text_req)
+    assert "reasoning_effort" not in prov.build_payload(gpt_oss_req)

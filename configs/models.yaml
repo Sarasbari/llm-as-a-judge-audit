@@ -26,7 +26,9 @@ models:
     model_id: qwen/qwen3.8-27b
     model_family: qwen
     supports_json_mode: true
-    supports_strict_schema: true
+    # Groq strict json_schema grammar decoding on qwen3.8-27b fails intermittently with
+    # json_validate_failed ("{\".gl"); use JSON object mode + Pydantic validation/repair.
+    supports_strict_schema: false
     max_output_tokens: 600
     rpm_limit: 30
     tpm_limit: 6000

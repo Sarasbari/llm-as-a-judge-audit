@@ -164,7 +164,7 @@ async def evaluate_pair_with_judge(
         model_id=model_cfg.model_id,
         messages=[Message(role="user", content=prompt)],
         temperature=0.0,
-        max_tokens=min(1024, model_cfg.max_output_tokens),
+        max_tokens=min(2048, model_cfg.max_output_tokens),
         json_mode=model_cfg.supports_json_mode,
         json_schema=json_schema,
     )
@@ -190,7 +190,7 @@ async def evaluate_pair_with_judge(
         repair_req = _build_repair_request(
             model_id=model_cfg.model_id,
             invalid_output=raw_text,
-            max_tokens=min(1024, model_cfg.max_output_tokens),
+            max_tokens=min(2048, model_cfg.max_output_tokens),
             json_mode=model_cfg.supports_json_mode,
             json_schema=json_schema,
         )
